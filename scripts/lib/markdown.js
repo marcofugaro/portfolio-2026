@@ -2,81 +2,104 @@ import { Marked } from 'marked'
 import { highlight } from './highlight.js'
 import { esc, slugify } from './util.js'
 
-// Front matter: `key: value` lines, lists as `[a, b]` or indented `- item` lines.
+// Front matter: `key: value` lines, lists as `[a, b]` or `- item` lines; indented lines, or `>` and `|` blocks,
+// continue the text above them.
 export function parseFrontmatter(src) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(src)
+  src = src.replace(/^\uFEFF/, '')
+  const m = /^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(src)
   if (!m) return { data: {}, body: src }
   const data = {}
   let key = null
-  for (const line of m[1].split(/\r?\n/)) {
+  let text = false
+  for (const line of (m[1] ?? '').split(/\r?\n/)) {
     if (!line.trim() || /^\s*#/.test(line)) continue
-    const item = /^\s+-\s+(.*)$/.exec(line)
-    if (item && key) {
-      if (!Array.isArray(data[key])) data[key] = []
-      data[key].push(scalar(item[1]))
-      continue
-    }
-    const kv = /^([\w-]+):\s*(.*)$/.exec(line)
+    const kv = /^([\w-]+):(.*)$/.exec(line)
     if (kv) {
       key = kv[1]
-      data[key] = kv[2].trim() === '' ? [] : scalar(kv[2])
+      text = /^[>|][+-]?$/.test(kv[2].trim())
+      data[key] = text ? '' : scalar(kv[2])
+      continue
     }
+    if (!key) continue
+    const item = !text && /^\s*-\s+(.*)$/.exec(line)
+    if (item && (data[key] === '' || Array.isArray(data[key]))) (data[key] ||= []).push(scalar(item[1]))
+    else if (/^\s/.test(line) && typeof data[key] === 'string') data[key] = `${data[key]} ${line.trim()}`.trim()
   }
   return { data, body: src.slice(m[0].length) }
 }
 
+const ITEM = /\s*("(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^,]*)\s*(?:,|$)/g
+
 function scalar(v) {
   v = v.trim()
-  if (/^(["']).*\1$/.test(v)) return v.slice(1, -1)
-  if (v === 'true' || v === 'false') return v === 'true'
-  if (/^\[.*\]$/.test(v)) return v.slice(1, -1).split(',').map(scalar).filter((s) => s !== '')
+  const q = /^(["'])(.*)\1$/.exec(v)
+  if (q) {
+    if (q[1] === "'") return q[2].replaceAll("''", "'")
+    try {
+      return JSON.parse(v)
+    } catch {
+      return q[2]
+    }
+  }
+  if (/^(true|false)$/i.test(v)) return v.toLowerCase() === 'true'
+  if (/^\[.*\]$/.test(v)) return [...v.slice(1, -1).matchAll(ITEM)].map((i) => scalar(i[1])).filter((s) => s !== '')
   return v
 }
 
 /**
  * Markdown to HTML. `resolve` maps a URL as written to its served URL; `media(url, alt, title, block)` renders an
- * image or video, `block` when it stands alone in its paragraph. With `collect`, those standalone media go to that
- * array instead of the output.
+ * image or video, `block` when it stands alone in its paragraph. With `collect`, standalone media in top-level
+ * paragraphs go to that array instead of the output. `ids` holds the ids already taken on the page; heading ids are
+ * added to it.
  */
-export function renderMarkdown(src, { resolve = (u) => u, media, collect } = {}) {
-  const ids = new Map()
+export function renderMarkdown(src, { resolve = (u) => u, media, collect, ids = new Set() } = {}) {
+  let top
   const marked = new Marked({
     gfm: true,
     renderer: {
       heading({ tokens, depth }) {
         const html = this.parser.parseInline(tokens)
         if (depth === 1 || depth > 4) return `<h${depth}>${html}</h${depth}>\n`
-        let id = slugify(html.replace(/<[^>]+>/g, '')) || 'section'
-        const n = ids.get(id) ?? 0
-        ids.set(id, n + 1)
-        if (n) id += `-${n + 1}`
+        const base = slugify(html.replace(/<[^>]+>/g, '')) || 'section'
+        let id = base
+        for (let n = 2; ids.has(id); n++) id = `${base}-${n}`
+        ids.add(id)
         return `<h${depth} id="${id}">${html}<a class="anchor" href="#${id}" aria-label="Link to this section">#</a></h${depth}>\n`
       },
       code({ text, lang }) {
         const l = (lang || '').trim().split(/\s+/)[0].toLowerCase()
         return `<pre class="code"${l ? ` data-lang="${esc(l)}"` : ''}><code>${highlight(text, l)}</code></pre>\n`
       },
+      // Raw HTML: its URLs resolve like Markdown ones, so it works wherever the entry is shown.
+      html({ text }) {
+        return text.replace(/(\s(?:src|href|poster)\s*=\s*)(["'])(.*?)\2/gi, (_, attr, q, url) => attr + q + resolve(url) + q)
+      },
       link({ href, title, tokens }) {
         return `<a href="${esc(resolve(href))}"${title ? ` title="${esc(title)}"` : ''}>${this.parser.parseInline(tokens)}</a>`
       },
-      image({ href, title, text }) {
-        return media(resolve(href), text, title, false)
+      image(token) {
+        return embed(this.parser, token, false)
       },
-      paragraph({ tokens }) {
-        const items = tokens.filter((t) => t.type !== 'br' && !(t.type === 'text' && !t.raw.trim()))
+      paragraph(token) {
+        const items = token.tokens.filter((t) => t.type !== 'br' && !(t.type === 'text' && !t.raw.trim()))
         if (items.length && items.every((t) => t.type === 'image')) {
-          const figures = items.map((t) => media(resolve(t.href), t.text, t.title, true))
-          if (collect) {
+          const figures = items.map((t) => embed(this.parser, t, true))
+          if (collect && top.has(token)) {
             collect.push(...figures)
             return ''
           }
           return figures.join('\n') + '\n'
         }
-        return `<p>${this.parser.parseInline(tokens)}</p>\n`
+        return `<p>${this.parser.parseInline(token.tokens)}</p>\n`
       },
     },
   })
-  return marked.parse(src)
+  // Alt text as plain text: `![A *bold* claim](x.jpg)` reads "A bold claim".
+  const embed = (parser, { href, title, text, tokens }, block) =>
+    media(resolve(href), tokens ? parser.parseInline(tokens, parser.textRenderer) : text, title, block)
+  const tokens = marked.lexer(src)
+  top = new Set(tokens)
+  return marked.parser(tokens)
 }
 
 export const renderInline = (src) => new Marked({ gfm: true }).parseInline(src)

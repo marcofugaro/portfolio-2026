@@ -4,10 +4,10 @@ A small, fast portfolio: an intro, works that open in place, and articles writte
 `content/` into plain HTML in `dist/`; the only dependency is [marked](https://marked.js.org), at build time.
 
 ```sh
-npm install
-npm run dev     # http://localhost:5179, rebuilds and reloads on every change
+npm install     # Node 22 or newer
+npm run dev     # http://localhost:5179 (PORT=… for another): rebuilds and reloads on every change, shows build errors
 npm run build   # dist/, what GitHub Pages serves
-npm run new -- article "My article title"
+npm run new -- article "My article title"   # content/articles/my-article-title/index.md, a draft
 npm run new -- work "My work title"
 ```
 
@@ -43,13 +43,17 @@ A video's poster is the image with the same name next to it (`clip.mp4` → `cli
 which also gives the video its size. Work videos play muted and looped while their work is open and on screen;
 article videos get controls. Prefer `.mp4` (H.264) at 1280 wide, and images at 1600 wide, as `.jpg` or `.webp`.
 
+`npm run build` fails on a link or media file that doesn't exist (names are case-sensitive on GitHub Pages), on a
+missing title or an invalid date; `npm run dev` shows the same problems as warnings. Name folders with letters,
+digits, `-` and `_`, and wrap file names with spaces in `<…>`: `![Alt](<my clip.mp4>)`.
+
 `site.config.js` holds the name, the intro sentence, the portrait, the email and the links. Replace
 `public/images/portrait.svg` with a photo and point `portrait.src` at it: any photo works, it is shown in yellow and
 black.
 
 ## How it stays fast
 
-- Each page inlines its CSS and script (about 3 KB gzipped together), so it renders in one request.
+- Each page inlines its CSS and script (a few KB gzipped together), so it renders in one request.
 - One font file, Geist Mono (Latin, all weights, 23 KB), preloaded and self-hosted.
 - Work media loads only when the work opens; images and article videos load lazily.
 - Links prerender on hover in Chromium browsers (speculation rules), and pages cross-fade with the browser's own view
@@ -59,9 +63,10 @@ black.
 
 Pushing to `main` builds and deploys with GitHub Actions (`.github/workflows/deploy.yml`). Once, on GitHub:
 
-1. Settings → Pages → Build and deployment → Source: **GitHub Actions**.
-2. Settings → Pages → Custom domain: `marcofuga.ro`, then **Enforce HTTPS** once the certificate is ready.
-3. At the DNS provider, for `marcofuga.ro`: `A` records to `185.199.108.153`, `185.199.109.153`,
+1. Verify `marcofuga.ro` under your account's Settings → Pages (a DNS `TXT` record), so no one else can claim it.
+2. In the repo, Settings → Pages → Build and deployment → Source: **GitHub Actions**.
+3. Same page, Custom domain: `marcofuga.ro`. This setting is what counts: deploys from Actions ignore `CNAME` files.
+4. At the DNS provider, for `marcofuga.ro`: `A` records to `185.199.108.153`, `185.199.109.153`,
    `185.199.110.153`, `185.199.111.153` (and `AAAA` to `2606:50c0:8000::153` … `2606:50c0:8003::153`), plus a `CNAME`
-   for `www` to `marcofugaro.github.io`.
-4. Verify the domain under your GitHub account's Settings → Pages, so no one else can claim it.
+   for `www` to `marcofugaro.github.io`, which GitHub redirects to `marcofuga.ro`.
+5. **Enforce HTTPS** once the certificate is ready, up to a day later.

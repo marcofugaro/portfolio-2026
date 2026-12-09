@@ -11,10 +11,13 @@ const KEYWORDS = {
     layout lowp mediump out precision return smooth struct switch case default true uniform varying while #define
     #elif #else #endif #extension #if #ifdef #ifndef #include #pragma #undef #version`),
   wgsl: words(`alias break case const const_assert continue continuing default diagnostic discard else enable false fn
-    for if let loop override requires return struct switch true var while`),
+    for if let loop override requires return struct switch true var while @align @binding @builtin @compute @const
+    @diagnostic @fragment @group @id @interpolate @invariant @location @must_use @size @vertex @workgroup_size`),
   css: words(`@container @font-face @import @keyframes @layer @media @property @supports @view-transition !important`),
   bash: words(`case cd do done echo elif else esac export fi for function if in local return then while`),
 }
+KEYWORDS.ts = new Set([...KEYWORDS.js, ...words(`abstract declare enum implements interface is keyof namespace private
+  protected public readonly satisfies type`)])
 
 const TYPES = {
   glsl: words(`bool bvec2 bvec3 bvec4 double float int ivec2 ivec3 ivec4 mat2 mat3 mat4 sampler2D sampler2DArray
@@ -26,18 +29,21 @@ const TYPES = {
 }
 
 const ALIASES = {
-  javascript: 'js', mjs: 'js', cjs: 'js', jsx: 'js', ts: 'js', typescript: 'js', tsx: 'js', json: 'js',
+  javascript: 'js', mjs: 'js', cjs: 'js', jsx: 'js', typescript: 'ts', tsx: 'ts', mts: 'ts', json: 'js',
   frag: 'glsl', vert: 'glsl', fs: 'glsl', vs: 'glsl', hlsl: 'glsl', sh: 'bash', shell: 'bash', zsh: 'bash',
   console: 'bash', scss: 'css', xml: 'html', svg: 'html',
 }
 
 const LINE = String.raw`\/\/[^\n]*`
-const BLOCK = String.raw`\/\*[\s\S]*?\*\/`
-const DQ = String.raw`"(?:\\.|[^"\\\n])*"`
-const SQ = String.raw`'(?:\\.|[^'\\\n])*'`
-const BT = String.raw`\`(?:\\.|[^\`\\])*\``
-const NUM = String.raw`\b0x[\da-fA-F]+[ul]?\b|(?:\b\d[\d_]*\.?\d*|\B\.\d+)(?:[eE][+-]?\d+)?[fhuil]?\b`
-const WORD = String.raw`[@#!]?[A-Za-z_$][\w$-]*`
+// An unclosed comment runs to the end, as in the languages themselves.
+const BLOCK = String.raw`\/\*[\s\S]*?(?:\*\/|$)`
+// Strings never start at an escaped quote: \" in bash, and no rescanning an unclosed string from each \".
+const DQ = String.raw`(?<!\\)"(?:\\.|[^"\\\n])*"`
+const SQ = String.raw`(?<!\\)'(?:\\.|[^'\\\n])*'`
+const BT = String.raw`(?<!\\)\`(?:\\.|[^\`\\])*\``
+// Digits, then any suffix or unit (0xff, 1e-3, 1.5f, 2u, 10px, 50%); no backtracking on long runs.
+const NUM = String.raw`(?:\b\d[\d_]*(?:\.\d*)?|\B\.\d+)(?:[eE][+-]?\d+)?[\w%]*`
+const WORD = String.raw`[@#!]?-{0,2}[A-Za-z_$][\w$-]*`
 
 const rule = (comment, string, word = WORD) =>
   new RegExp(`(?<c>${comment})|(?<s>${string})|(?<n>${NUM})|(?<w>${word})`, 'g')
@@ -47,9 +53,12 @@ const RULES = {
   glsl: rule(`${LINE}|${BLOCK}`, DQ, String.raw`#?[A-Za-z_][\w]*`),
   wgsl: rule(`${LINE}|${BLOCK}`, DQ, String.raw`@?[A-Za-z_][\w]*`),
   css: rule(BLOCK, `${DQ}|${SQ}`),
-  bash: rule(`(?<![\\w$])#[^\n]*`, `${DQ}|${SQ}`, String.raw`[A-Za-z_][\w-]*`),
-  html: /(?<c><!--[\s\S]*?-->)|(?<s>"[^"]*"|'[^']*')|(?<t><\/?[\w-]+|\/?>)|(?<a>[\w:@.-]+(?==))/g,
+  // A comment starts a word: not url#hash, $# or ${#array}.
+  bash: rule(`(?<![^\\s;&|()])#[^\n]*`, `${DQ}|${SQ}`, String.raw`[A-Za-z_][\w-]*`),
+  // Strings only as attribute values, so apostrophes in text stay plain.
+  html: /(?<c><!--[\s\S]*?(?:-->|$))|(?<s>(?<==\s*)(?:"[^"]*"|'[^']*'))|(?<t><[\/!?]?[\w-]+|[\/?]?>)|(?<a>(?<![\w:@.-])[\w:@.-]+(?==))/g,
 }
+RULES.ts = RULES.js
 
 export function highlight(code, lang) {
   lang = ALIASES[lang] ?? lang
@@ -65,7 +74,7 @@ export function highlight(code, lang) {
     let cls = m.groups.c ? 'c' : m.groups.s ? 's' : m.groups.n ? 'n' : m.groups.t ? 'k' : m.groups.a ? 't' : ''
     if (m.groups.w) {
       if (keywords?.has(text)) cls = 'k'
-      else if (types?.has(text) || (lang === 'js' && /^[A-Z][a-z]/.test(text))) cls = 't'
+      else if (types?.has(text) || (RULES[lang] === RULES.js && /^[A-Z][a-z]/.test(text))) cls = 't'
       else if (/^\s*\(/.test(code.slice(end, end + 24))) cls = 'f'
       else if (lang === 'css' && /^\s*:/.test(code.slice(end, end + 8)) && /^[a-z-]+$/.test(text)) cls = 't'
     }

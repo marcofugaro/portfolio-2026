@@ -1,6 +1,6 @@
 // Builds the site into dist/: `node scripts/build.js [--dev] [--drafts] [--quiet]`.
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, extname, join, relative } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { imageSize } from './lib/images.js'
 import { parseFrontmatter, renderInline, renderMarkdown } from './lib/markdown.js'
@@ -9,6 +9,8 @@ import { esc } from './lib/util.js'
 
 const root = join(import.meta.dirname, '..')
 const dist = join(root, 'dist')
+// Built aside and swapped in at the end, so a failed or concurrent build never leaves dist/ half-written.
+const out = join(root, `dist.building-${process.pid}`)
 const pub = join(root, 'public')
 const args = new Set(process.argv.slice(2))
 const dev = args.has('--dev')
@@ -17,10 +19,11 @@ const { default: site } = await import(`../site.config.js?${Date.now()}`)
 
 const VIDEO = /\.(mp4|webm|mov)$/i
 const POSTER_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.avif']
-const SKIP = /^(index\.md|\.DS_Store)$/
+const SKIP = /^(index\.md|\..*)$/
+const problems = []
 
-rmSync(dist, { recursive: true, force: true })
-cpSync(pub, dist, { recursive: true, filter: (src) => !src.endsWith('.DS_Store') })
+rmSync(out, { recursive: true, force: true })
+cpSync(pub, out, { recursive: true, dereference: true, filter: (src) => !basename(src).startsWith('.') })
 
 const css = minifyCss(readFileSync(join(root, 'src/styles.css'), 'utf8'))
 const js = minifyJs(readFileSync(join(root, 'src/main.js'), 'utf8'))
@@ -30,22 +33,32 @@ function load(kind) {
   const dir = join(root, 'content', kind)
   if (!existsSync(dir)) return []
   return readdirSync(dir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && existsSync(join(dir, d.name, 'index.md')))
+    .filter((d) => d.isDirectory() && readdirSync(join(dir, d.name)).includes('index.md'))
     .map((d) => {
       const folder = join(dir, d.name)
       const { data, body } = parseFrontmatter(readFileSync(join(folder, 'index.md'), 'utf8'))
       const entry = { ...data, slug: d.name, folder, url: `/${kind}/${d.name}/`, date: String(data.date ?? ''), body }
-      if (!/^\d{4}(-\d{2}(-\d{2})?)?$/.test(entry.date)) fail(`${kind}/${d.name}: date must be YYYY, YYYY-MM or YYYY-MM-DD`)
-      if (!entry.title) fail(`${kind}/${d.name}: missing title`)
+      if (entry.draft && !drafts) return null
+      const where = `content/${kind}/${d.name}`
+      if (!/^[\w-]+$/.test(d.name)) fail(`${where}: name the folder with letters, digits, - and _ only`)
+      if (!entry.title) fail(`${where}: missing title (front matter goes between --- lines at the top of index.md)`)
+      const format = kind === 'articles' ? 'YYYY-MM-DD' : 'YYYY, YYYY-MM or YYYY-MM-DD'
+      if (!validDate(entry.date, kind === 'articles')) fail(`${where}: date must be a real ${format}, not "${entry.date}"`)
       return entry
     })
-    .filter((e) => drafts || !e.draft)
+    .filter(Boolean)
     .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
 }
 
+// Articles need the day, for their page and the feed; works show the year.
+function validDate(d, full) {
+  const day = `${d}-01-01`.slice(0, 10)
+  const t = new Date(`${day}T00:00:00Z`)
+  return (full ? /^\d{4}-\d{2}-\d{2}$/ : /^\d{4}(-\d{2}){0,2}$/).test(d) && !isNaN(t) && t.toISOString().startsWith(day)
+}
+
 function copyAssets(entry) {
-  const out = join(dist, entry.url)
-  cpSync(entry.folder, out, { recursive: true, filter: (src) => src === entry.folder || !SKIP.test(src.split('/').pop()) })
+  cpSync(entry.folder, join(out, entry.url), { recursive: true, dereference: true, filter: (src) => src === entry.folder || !SKIP.test(basename(src)) })
 }
 
 // Served URL of a URL written in an entry: relative ones resolve against the entry's folder.
@@ -55,64 +68,91 @@ const resolver = (entry) => (url) => {
   return u.pathname + u.search + u.hash
 }
 
-// File behind a served URL, for reading sizes.
-function fileOf(url, entry) {
-  if (!url.startsWith('/')) return null
-  const path = decodeURI(url.split(/[?#]/)[0])
-  return path.startsWith(entry.url) ? join(entry.folder, path.slice(entry.url.length)) : join(pub, path)
+// File behind a served URL, for reading sizes: an entry's own, another entry's or a public one.
+function fileOf(url) {
+  if (!/^\/(?!\/)/.test(url)) return null
+  let path
+  try {
+    path = decodeURIComponent(url.split(/[?#]/)[0])
+  } catch {
+    return null
+  }
+  const file = join(root, 'content', path)
+  return existsSync(file) ? file : join(pub, path)
+}
+
+// A video's poster: the image named like it, as the name is on disk.
+function posterOf(file) {
+  const stem = basename(file).replace(/\.[^.]+$/, '')
+  const names = existsSync(dirname(file)) ? readdirSync(dirname(file)) : []
+  for (const ext of POSTER_EXT) {
+    const name = names.find((n) => n.startsWith(stem) && n.slice(stem.length).toLowerCase() === ext)
+    if (name) return name
+  }
+  return null
 }
 
 const dims = (size) => (size ? ` width="${size.width}" height="${size.height}"` : '')
 
 // An image or a video; a video's poster is the image with its name next to it. In works, videos play when their
 // work opens, so their posters wait for it too (data-poster).
-function media(entry, { work = false } = {}) {
+function media({ work = false } = {}) {
   let index = 0
   return (url, alt, title, block) => {
-    const file = fileOf(url, entry)
-    let tag
-    if (VIDEO.test(url)) {
-      const base = url.replace(/\.[^.]+$/, '')
-      const ext = file && POSTER_EXT.find((e) => existsSync(file.replace(/\.[^.]+$/, e)))
-      const poster = ext ? base + ext : null
-      const size = poster ? imageSize(file.replace(/\.[^.]+$/, ext)) : null
-      const type = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[extname(url).slice(1).toLowerCase()]
+    const file = fileOf(url)
+    const path = url.split(/[?#]/)[0]
+    let tag, size
+    if (VIDEO.test(path)) {
+      const name = file && posterOf(file)
+      const poster = name ? path.replace(/[^/]*$/, encodeURIComponent(name)) : null
+      size = name ? imageSize(join(dirname(file), name)) : null
+      const type = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[extname(path).slice(1).toLowerCase()]
       const posterAttr = poster ? (work ? ` data-poster="${esc(poster)}"` : ` poster="${esc(poster)}"`) : ''
       const play = work ? ' muted loop playsinline' : ' controls playsinline'
       tag = `<video${dims(size)}${play} preload="none"${posterAttr}${alt ? ` aria-label="${esc(alt)}"` : ''}><source src="${esc(url)}"${type ? ` type="${type}"` : ''}></video>`
     } else {
-      tag = `<img src="${esc(url)}" alt="${esc(alt)}"${dims(file && imageSize(file))} loading="lazy" decoding="async">`
+      size = file && imageSize(file)
+      tag = `<img src="${esc(url)}" alt="${esc(alt)}"${dims(size)} loading="lazy" decoding="async">`
     }
     if (!block) return tag
-    return `<figure class="m"${work ? ` style="--i:${index++}"` : ''}>${tag}${title ? `<figcaption>${esc(title)}</figcaption>` : ''}</figure>`
+    const style = work ? ` style="--i:${index++}${size ? `;--ar:${+(size.width / size.height).toFixed(3)}` : ''}"` : ''
+    return `<figure class="m"${style}>${tag}${title ? `<figcaption>${esc(title)}</figcaption>` : ''}</figure>`
   }
 }
 
 const list = (v) => (Array.isArray(v) ? v : v ? String(v).split(',') : []).map((s) => String(s).trim()).filter(Boolean)
 
-const works = load('works').map((w) => {
+// Ids the templates use; all works share a page, so their heading ids are kept apart too.
+const loadedWorks = load('works')
+const workIds = new Set(['main', 'works-title', 'articles-title', ...loadedWorks.map((w) => w.slug)])
+const works = loadedWorks.map((w) => {
   const collected = []
-  const html = renderMarkdown(w.body, { resolve: resolver(w), media: media(w, { work: true }), collect: collected })
+  const html = renderMarkdown(w.body, { resolve: resolver(w), media: media({ work: true }), collect: collected, ids: workIds })
   copyAssets(w)
   return { ...w, tech: list(w.tech), html, media: collected }
 })
 
 const articles = load('articles').map((a) => {
-  const html = renderMarkdown(a.body, { resolve: resolver(a), media: media(a) })
-  const words = a.body.replace(/```[\s\S]*?```/g, ' ').split(/\s+/).filter(Boolean).length
+  const html = renderMarkdown(a.body, { resolve: resolver(a), media: media(), ids: new Set(['main']) })
+  const words = a.body.replace(/^(`{3,}|~{3,})[^]*?^\1/gm, ' ').split(/\s+/).filter(Boolean).length
   copyAssets(a)
   return { ...a, html, minutes: Math.max(1, Math.round(words / 220)) }
 })
+
+for (const e of [...works, ...articles]) {
+  const stray = e.html.replace(/<pre[^]*?<\/pre>|<code>[^]*?<\/code>/g, '').match(/!\[[^\]\n]*\]\([^)\n]*\)?/)
+  if (stray) problems.push(`${e.url}: "${stray[0]}" is not an image: wrap a file name with spaces in <…>, as in ![Alt](<my image.jpg>)`)
+}
 
 // Pages
 const ogImage = existsSync(join(pub, 'og.png')) ? '/og.png' : null
 const pages = []
 function page(path, opts) {
-  const file = join(dist, path.endsWith('/') ? `${path}index.html` : path)
-  const html = t.layout({ site, path: path === '/404.html' ? '/' : path, css, dev, ogImage, ...opts })
+  const file = join(out, path.endsWith('/') ? `${path}index.html` : path)
+  const html = t.layout({ site, path, css, dev, ogImage, ...opts })
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, html)
-  pages.push({ path, bytes: Buffer.byteLength(html), gzip: gzipSync(html).length })
+  pages.push({ path, html, bytes: Buffer.byteLength(html), gzip: gzipSync(html).length })
 }
 
 const portraitFile = join(pub, site.portrait.src)
@@ -146,9 +186,25 @@ articles.forEach((a, i) => {
 page('/404.html', { title: 'Not found', description: site.description, body: t.notFoundPage() })
 
 const published = articles.filter((a) => !a.draft)
-writeFileSync(join(dist, 'feed.xml'), t.feed({ site, articles: published }))
-writeFileSync(join(dist, 'sitemap.xml'), t.sitemap({ site, paths: ['/', '/works/', '/articles/', ...published.map((a) => a.url)] }))
-writeFileSync(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${site.url}/sitemap.xml\n`)
+writeFileSync(join(out, 'feed.xml'), t.feed({ site, articles: published }))
+writeFileSync(join(out, 'sitemap.xml'), t.sitemap({ site, paths: ['/', '/works/', '/articles/', ...published.map((a) => a.url)] }))
+writeFileSync(join(out, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${site.url}/sitemap.xml\n`)
+
+// Every local URL in the pages must be a file in dist/, with the case it has on disk: GitHub Pages is case-sensitive.
+const files = new Set(readdirSync(out, { recursive: true }).map((f) => `/${f.split(sep).join('/')}`))
+const broken = new Map()
+for (const p of pages) {
+  for (const [, url] of p.html.matchAll(/\s(?:href|src|poster|data-poster)="(\/(?!\/)[^"?#]*)/g)) {
+    let path
+    try {
+      path = decodeURIComponent(url.replace(/&(amp|#39);/g, (e) => (e === '&amp;' ? '&' : "'")))
+    } catch {}
+    if (!path || !(files.has(path) || files.has(path.replace(/\/?$/, '/index.html')))) {
+      broken.set(url, [...(broken.get(url) ?? []), p.path])
+    }
+  }
+}
+for (const [url, on] of broken) problems.push(`broken link ${url} on ${on.join(', ')}`)
 
 if (!args.has('--quiet')) {
   const kb = (n) => `${(n / 1024).toFixed(1)} KB`.padStart(9)
@@ -156,18 +212,30 @@ if (!args.has('--quiet')) {
   for (const p of pages) console.log(`${kb(p.bytes)} ${kb(p.gzip)} gz  ${p.path}`)
 }
 
+// Content mistakes: warnings while writing (--dev), a failed build otherwise.
+for (const p of problems) console.error(`build: ${p}`)
+if (problems.length && !dev) {
+  rmSync(out, { recursive: true, force: true })
+  process.exit(1)
+}
+rmSync(dist, { recursive: true, force: true })
+renameSync(out, dist)
+
 function fail(message) {
   console.error(`build: ${message}`)
+  rmSync(out, { recursive: true, force: true })
   process.exit(1)
 }
 
+// Strings are kept as they are: content: ', ' keeps its space.
 function minifyCss(s) {
   return s
     .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*([{};,>])\s*/g, '$1')
-    .replace(/:\s+/g, ':')
-    .replace(/;}/g, '}')
+    .split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/)
+    .map((part, i) =>
+      i % 2 ? part : part.replace(/\s+/g, ' ').replace(/\s*([{};,>])\s*/g, '$1').replace(/:\s+/g, ':').replace(/;}/g, '}')
+    )
+    .join('')
     .trim()
 }
 

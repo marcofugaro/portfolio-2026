@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { createReadStream, statSync, watch } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, sep } from 'node:path'
+import { esc } from './lib/util.js'
 
 const root = join(import.meta.dirname, '..')
 const dist = join(root, 'dist')
@@ -12,6 +13,7 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json',
   '.xml': 'application/xml; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
@@ -27,16 +29,24 @@ const TYPES = {
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.mov': 'video/quicktime',
+  '.wasm': 'application/wasm',
   '.pdf': 'application/pdf',
 }
 
+const RELOAD = `<script>new EventSource('/__reload').onmessage=()=>location.reload()</script>`
 const clients = new Set()
+let error = null
 
+// After a failed build, which may leave dist/ half-written, pages show its error until the next good one.
 function build() {
   const start = performance.now()
-  const { status } = spawnSync(process.execPath, [join(root, 'scripts/build.js'), '--dev', '--quiet'], { stdio: 'inherit' })
-  if (status !== 0) return
-  console.log(`rebuilt in ${Math.round(performance.now() - start)} ms`)
+  const { status, stderr } = spawnSync(process.execPath, [join(root, 'scripts/build.js'), '--dev', '--quiet'], {
+    stdio: ['ignore', 'inherit', 'pipe'],
+    encoding: 'utf8',
+  })
+  process.stderr.write(stderr)
+  error = status === 0 ? null : stderr.trim() || 'Build failed'
+  if (!error) console.log(`rebuilt in ${Math.round(performance.now() - start)} ms`)
   for (const res of clients) res.write('data: reload\n\n')
 }
 
@@ -48,42 +58,52 @@ const schedule = () => {
   timer = setTimeout(build, 50)
 }
 for (const dir of ['content', 'src', 'public', 'scripts']) watch(join(root, dir), { recursive: true }, schedule)
-watch(join(root, 'site.config.js'), schedule)
+// The folder rather than the file: a save that renames a new file into place would end a watch on the file.
+watch(root, (_, name) => name === 'site.config.js' && schedule())
 
 function send(req, res, file, status = 200) {
   const { size } = statSync(file)
   const headers = { 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-store', 'accept-ranges': 'bytes' }
-  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
-  if (range && status === 200) {
-    const start = range[1] ? Number(range[1]) : size - Number(range[2])
-    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
-    if (start >= size || start > end) {
+  let start = 0
+  let end = size - 1
+  const [, first, last] = (status === 200 && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')) || []
+  if (first || last) {
+    // `bytes=-n` is the last n bytes.
+    if (first) [start, end] = [Number(first), last ? Math.min(Number(last), end) : end]
+    else start = Math.max(0, size - Number(last))
+    if (start > end) {
       res.writeHead(416, { 'content-range': `bytes */${size}` }).end()
       return
     }
-    res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 })
-    createReadStream(file, { start, end }).pipe(res)
-    return
+    status = 206
+    headers['content-range'] = `bytes ${start}-${end}/${size}`
   }
-  res.writeHead(status, { ...headers, 'content-length': size })
-  if (req.method === 'HEAD') res.end()
-  else createReadStream(file).pipe(res)
+  res.writeHead(status, { ...headers, 'content-length': end - start + 1 })
+  if (req.method === 'HEAD' || !size) res.end()
+  else createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res)
 }
 
 const server = createServer((req, res) => {
-  const url = new URL(req.url, 'http://localhost')
-  if (url.pathname === '/__reload') {
+  let url, path
+  try {
+    url = new URL(req.url, 'http://localhost')
+    path = decodeURIComponent(url.pathname)
+  } catch {
+    res.writeHead(400).end()
+    return
+  }
+  if (path === '/__reload') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
     res.write(': connected\n\n')
     clients.add(res)
     req.on('close', () => clients.delete(res))
     return
   }
-  let path
-  try {
-    path = decodeURIComponent(url.pathname)
-  } catch {
-    res.writeHead(400).end()
+  if (error && req.headers.accept?.includes('text/html')) {
+    res.writeHead(500, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(
+      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Build failed</title><pre style="white-space:pre-wrap">${esc(error)}</pre>${RELOAD}`
+    )
     return
   }
   const file = join(dist, path)

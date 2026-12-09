@@ -10,14 +10,22 @@ if (!['article', 'work'].includes(kind) || !title) {
   process.exit(1)
 }
 
-const dir = join(import.meta.dirname, '..', 'content', `${kind}s`, slugify(title))
-if (existsSync(dir)) {
-  console.error(`${relative(process.cwd(), dir)} already exists`)
+const slug = slugify(title)
+if (!slug) {
+  console.error('The title needs a letter or a digit to name its folder.')
+  process.exit(1)
+}
+const dir = join(import.meta.dirname, '..', 'content', `${kind}s`, slug)
+const file = join(dir, 'index.md')
+if (existsSync(file)) {
+  console.error(`${relative(process.cwd(), file)} already exists`)
   process.exit(1)
 }
 
-const date = new Date().toISOString().slice(0, 10)
-const quoted = JSON.stringify(title)
+// Local date, as YYYY-MM-DD; works show only the year, so they get YYYY-MM.
+const date = new Date().toLocaleDateString('sv').slice(0, kind === 'work' ? 7 : 10)
+// The front matter parser strips the outer quotes and keeps the rest as written.
+const quoted = title.includes('"') && !title.includes("'") ? `'${title}'` : `"${title}"`
 const body =
   kind === 'article'
     ? `---
@@ -44,5 +52,5 @@ What it is and how it works, in a paragraph or three.
 `
 
 mkdirSync(dir, { recursive: true })
-writeFileSync(join(dir, 'index.md'), body)
-console.log(`created ${relative(process.cwd(), join(dir, 'index.md'))} (a draft: shown by npm run dev, left out of builds until you remove draft)`)
+writeFileSync(file, body)
+console.log(`created ${relative(process.cwd(), file)} (a draft: shown by npm run dev, left out of builds until you remove draft)`)
