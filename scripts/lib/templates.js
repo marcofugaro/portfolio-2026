@@ -1,6 +1,5 @@
 import { esc } from './util.js'
 
-const RELOAD = `<script>new EventSource('/__reload').onmessage=()=>location.reload()</script>`
 // Page URLs all end in a slash, so feeds, media and 404.html are never prerendered.
 const SPECULATION = JSON.stringify({ prerender: [{ where: { href_matches: ['/', '/*/'] }, eagerness: 'moderate' }] })
 
@@ -18,7 +17,7 @@ export const longDate = (d) => {
   return new Date(Date.UTC(y, (m || 1) - 1, day || 1)).toLocaleDateString('en-GB', opts)
 }
 
-export function layout({ site, path, title, description, body, css, js, dev, ogImage, type = 'website' }) {
+export function layout({ site, path, title, description, body, css, js, ogImage, type = 'website' }) {
   // The 404 page answers at any URL: it gets no canonical URL and stays out of search results.
   const url = path === '/404.html' ? null : site.url + path
   const current = (p) => (path === p ? ' aria-current="page"' : path.startsWith(p) ? ' aria-current="true"' : '')
@@ -55,7 +54,7 @@ ${body}
 <ul class="social">${site.links.map((l) => `<li><a href="${esc(l.href)}">${esc(l.label)}</a></li>`).join('')}</ul>
 <p class="colophon">© ${new Date().getFullYear()} ${esc(site.name)}</p>
 </footer>
-${js ? `<script type="module">${js}</script>\n` : ''}${dev ? RELOAD + '\n' : ''}</body>
+${js ? `<script type="module">${js}</script>\n` : ''}</body>
 </html>
 `
 }

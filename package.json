@@ -6,11 +6,12 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "node scripts/dev.js",
+    "dev": "node --watch-path=content --watch-path=src --watch-path=public --watch-path=scripts --watch-path=site.config.js scripts/build.js --dev & serve dist --listen tcp://127.0.0.1:5179 --no-port-switching --no-clipboard",
     "build": "node scripts/build.js",
     "new": "node scripts/new.js"
   },
   "devDependencies": {
-    "marked": "18.3.0"
+    "marked": "18.3.0",
+    "serve": "14.2.8"
   }
 }

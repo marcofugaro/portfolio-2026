@@ -1,11 +1,12 @@
 # marcofuga.ro
 
 A small, fast portfolio: an intro, a grid of works that open full screen, and articles written in Markdown. A build script turns
-`content/` into plain HTML in `dist/`; the only dependency is [marked](https://marked.js.org), at build time.
+`content/` into plain HTML in `dist/`. The dependencies are [marked](https://marked.js.org), at build time, and
+[serve](https://github.com/vercel/serve), for `npm run dev`; pages ship none.
 
 ```sh
 npm install     # Node 22 or newer
-npm run dev     # http://localhost:5179 (PORT=… for another): rebuilds and reloads on every change, shows build errors
+npm run dev     # http://localhost:5179: rebuilds on every change (refresh to see it), shows drafts; errors in the terminal
 npm run build   # dist/, what GitHub Pages serves
 npm run new -- article "My article title"   # content/articles/my-article-title/index.md, a draft
 npm run new -- work "My work title"

@@ -162,7 +162,7 @@ const ogImage = existsSync(join(pub, 'og.png')) ? '/og.png' : null
 const pages = []
 function page(path, opts) {
   const file = join(out, path.endsWith('/') ? `${path}index.html` : path)
-  const html = t.layout({ site, path, css, dev, ogImage, ...opts })
+  const html = t.layout({ site, path, css, ogImage, ...opts })
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, html)
   pages.push({ path, html, bytes: Buffer.byteLength(html), gzip: gzipSync(html).length })
