@@ -1,5 +1,5 @@
-// Projects open one at a time in a full-screen viewer, named by the URL's hash. Where view transitions run, the cover
-// morphs between its tile and the viewer. Videos play only while their project is open and they're on screen.
+// Projects open one at a time in a full-screen viewer, each at its own URL: a cover opens its project in place, and a
+// project's own page arrives with it open. Where view transitions run, the cover morphs between its tile and the viewer. Videos play only while their project is open and they're on screen.
 const viewer = document.querySelector('.viewer')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -16,7 +16,9 @@ if (viewer) {
     }
   })
 
-  const tileOf = (project) => document.querySelector(`.tile a[href="#${CSS.escape(project.id)}"] img`)
+  const tileOf = (project) => document.querySelector(`.tile a[href="${project.dataset.url}"] img`)
+  // The project at a path: /projects/x/, /projects/x or /projects/x/index.html
+  const at = (path) => projects.find((p) => p.dataset.url === path.replace(/\/(index\.html)?$/, '') + '/')
   const coverOf = (project) => project.querySelector('.m:first-child > :is(img, video)')
   const visible = (el) => {
     if (!el) return false
@@ -37,8 +39,13 @@ if (viewer) {
       if (reduced.matches) video.controls = true
       else onScreen.observe(video)
     }
-    if (!viewer.open) viewer.showModal()
+    // On a project's page it arrives open, but not modal
+    if (!viewer.matches(':modal')) {
+      viewer.close()
+      viewer.showModal()
+    }
     viewer.scrollTop = 0
+    document.title = project.dataset.title
   }
 
   function hide(project) {
@@ -116,6 +123,7 @@ if (viewer) {
     const update = () => {
       hide(project)
       viewer.close()
+      document.title = viewer.dataset.title
     }
     if (!animate) return update()
     const cover = coverOf(project)
@@ -129,36 +137,37 @@ if (viewer) {
 
   function step(by) {
     const next = projects[(projects.indexOf(current) + by + projects.length) % projects.length]
-    history.replaceState(history.state, '', `#${next.id}`)
+    history.replaceState(history.state, '', next.dataset.url)
     open(next)
   }
 
-  // Opening from a tile adds a history entry, so Back closes the project.
+  // Opening from a tile adds a history entry, so Back closes the project; on a project's own page, closing goes to the
+  // page behind it.
   function leave() {
     if (history.state?.project) return history.back()
-    history.replaceState(null, '', location.pathname + location.search)
+    history.replaceState(null, '', viewer.dataset.base)
     close()
   }
 
-  // The hash names a project, or an element inside one.
+  // The path names a project, and the hash an element inside it.
   function sync(animate = true) {
+    const project = at(location.pathname)
+    if (!project) return close(animate)
+    open(project, animate)
     let id = location.hash.slice(1)
     try {
       id = decodeURIComponent(id)
     } catch {}
     const target = id && document.getElementById(id)
-    const project = target && viewer.contains(target) ? target.closest('.project') : null
-    if (!project) return close(animate)
-    open(project, animate)
-    if (target !== project && !project.hidden) target.scrollIntoView()
+    if (target && project.contains(target) && !project.hidden) target.scrollIntoView()
   }
 
   for (const a of document.querySelectorAll('.tile a')) {
     a.addEventListener('click', (e) => {
-      const project = projects.find((w) => `#${w.id}` === a.hash)
+      const project = at(a.pathname)
       if (!project || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       e.preventDefault()
-      history.pushState({ project: project.id }, '', a.hash)
+      history.pushState({ project: project.id }, '', project.dataset.url)
       open(project)
     })
   }
@@ -176,12 +185,13 @@ if (viewer) {
     e.preventDefault()
     leave()
   })
-  // Closed by the browser rather than by close(): tidy up and drop the hash.
+  // Closed by the browser rather than by close(): tidy up and go to the page behind. Reopened as modal, it stays.
   viewer.addEventListener('close', () => {
-    if (!current) return
+    if (!current || viewer.open) return
     hide(current)
     current = null
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+    document.title = viewer.dataset.title
+    if (at(location.pathname)) history.replaceState(null, '', viewer.dataset.base)
   })
 
   addEventListener('popstate', () => sync())

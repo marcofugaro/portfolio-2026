@@ -1,8 +1,10 @@
 import icons from './icons.js'
 import { esc } from './util.js'
 
-// Page URLs all end in a slash, so feeds, media and 404.html are never prerendered.
-const SPECULATION = JSON.stringify({ prerender: [{ where: { href_matches: ['/', '/*/'] }, eagerness: 'moderate' }] })
+// Page URLs all end in a slash, so feeds, media and 404.html are never prerendered. Covers open in place, so they aren't.
+const SPECULATION = JSON.stringify({
+  prerender: [{ where: { and: [{ href_matches: ['/', '/*/'] }, { not: { selector_matches: '.tile a' } }] }, eagerness: 'moderate' }],
+})
 
 // Names shared by an article's card and its page, which morph into each other.
 const vtName = (a, kind = 'a') => `${kind}-${String(a.slug).replace(/[^\w-]/g, '-')}`
@@ -20,11 +22,18 @@ export const longDate = (d) => {
 
 function socialLink(l) {
   const d = icons[l.icon]
-  if (!d) return `<li><a href="${esc(l.href)}">${esc(l.label)}</a></li>`
-  return `<li><a class="icon" href="${esc(l.href)}" aria-label="${esc(l.label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></a></li>`
+  if (!d) return `<li><a href="${esc(l.href)}" rel="me">${esc(l.label)}</a></li>`
+  return `<li><a class="icon" href="${esc(l.href)}" rel="me" aria-label="${esc(l.label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></a></li>`
 }
 
-export function layout({ site, path, title, description, body, css, js, ogImage, type = 'website' }) {
+export const docTitle = (site, title) => (title ? `${title} — ${site.name}` : `${site.name} — ${site.role}`)
+
+// The X account among the footer links, for share cards.
+const xHandle = (site) => site.links.map((l) => l.href.match(/^https:\/\/(?:x|twitter)\.com\/(\w+)\/?$/)?.[1]).find(Boolean)
+// JSON in a script element: "<" escaped so text can't end it.
+const ld = (data) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...data }).replaceAll('<', '\\u003c')}</script>\n`
+
+export function layout({ site, path, title, description, body, css, js, image, published, schema, type = 'website' }) {
   // The 404 page answers at any URL: it gets no canonical URL and stays out of search results.
   const url = path === '/404.html' ? null : site.url + path
   const current = (p) => (path === p ? ' aria-current="page"' : path.startsWith(p) ? ' aria-current="true"' : '')
@@ -33,7 +42,7 @@ export function layout({ site, path, title, description, body, css, js, ogImage,
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title ? `${title} — ${site.name}` : `${site.name} — ${site.role}`)}</title>
+<title>${esc(docTitle(site, title))}</title>
 <meta name="description" content="${esc(description)}">
 ${url ? `<link rel="canonical" href="${esc(url)}">` : '<meta name="robots" content="noindex">'}
 <meta name="theme-color" content="#f2c744">
@@ -41,7 +50,7 @@ ${url ? `<link rel="canonical" href="${esc(url)}">` : '<meta name="robots" conte
 <meta property="og:site_name" content="${esc(site.name)}">
 <meta property="og:title" content="${esc(title || site.name)}">
 <meta property="og:description" content="${esc(description)}">
-${url ? `<meta property="og:url" content="${esc(url)}">\n` : ''}${ogImage ? `<meta property="og:image" content="${esc(site.url + ogImage)}">\n<meta name="twitter:card" content="summary_large_image">\n` : ''}<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+${url ? `<meta property="og:url" content="${esc(url)}">\n` : ''}${image ? `<meta property="og:image" content="${esc(site.url + image.src)}">\n${image.size ? `<meta property="og:image:width" content="${image.size.width}">\n<meta property="og:image:height" content="${image.size.height}">\n` : ''}<meta property="og:image:alt" content="${esc(image.alt ?? title ?? docTitle(site))}">\n<meta name="twitter:card" content="summary_large_image">\n` : ''}${xHandle(site) ? `<meta name="twitter:site" content="@${xHandle(site)}">\n<meta name="twitter:creator" content="@${xHandle(site)}">\n` : ''}${published ? `<meta property="article:published_time" content="${esc(published)}">\n` : ''}<meta name="author" content="${esc(site.name)}">\n${schema ? ld(schema) : ''}<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="alternate" type="application/rss+xml" title="${esc(site.name)}" href="/feed.xml">
 <link rel="preload" href="/fonts/geist-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -74,7 +83,7 @@ export function home({ site, introHtml, portrait, projects, articles }) {
 <section class="section" aria-labelledby="projects-title">
 <div class="section-head reveal"><h2 id="projects-title">Latest projects</h2><a class="more" href="/projects/">All projects ${glyph('→')}</a></div>
 ${tiles(projects, 3)}
-${viewer(projects)}
+${viewer({ site, projects, base: '/', baseTitle: docTitle(site) })}
 </section>
 <section class="section" aria-labelledby="articles-title">
 <div class="section-head reveal"><h2 id="articles-title">Articles</h2><a class="more" href="/articles/">All articles ${glyph('→')}</a></div>
@@ -89,26 +98,27 @@ const tiles = (projects, level, eager = 0) =>
     : '<p class="empty">Coming soon.</p>'
 
 const tile = (w, level, eager) =>
-  `<li class="tile reveal"><a href="#${esc(w.slug)}" aria-haspopup="dialog"><div class="tile-img"><img src="${esc(w.cover.src)}" alt=""${dims(w.cover.size)}${eager ? '' : ' loading="lazy"'} decoding="async"></div><div class="tile-cap"><h${level} class="tile-title">${esc(w.title)}</h${level}><span>${year(w.date)}</span></div></a></li>`
+  `<li class="tile reveal"><a href="${esc(w.url)}" aria-haspopup="dialog"><div class="tile-img"><img src="${esc(w.cover.src)}" alt=""${dims(w.cover.size)}${eager ? '' : ' loading="lazy"'} decoding="async"></div><div class="tile-cap"><h${level} class="tile-title">${esc(w.title)}</h${level}><span>${year(w.date)}</span></div></a></li>`
 
 const icon = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`
 
-// One dialog holds every project on the page and shows one at a time.
-function viewer(projects) {
+// One dialog holds every project on the page and shows one at a time; on a project's own page, that one is open. Closing
+// it goes back to `base`, titled `baseTitle`.
+function viewer({ site, projects, base, baseTitle, open }) {
   if (!projects.length) return ''
   const steps = projects.length > 1
     ? `<button type="button" data-step="-1" aria-label="Previous project">${icon('M12.5 4 6.5 10l6 6')}</button><button type="button" data-step="1" aria-label="Next project">${icon('M7.5 4l6 6-6 6')}</button>`
     : ''
-  return `<dialog class="viewer">
+  return `<dialog class="viewer" data-base="${esc(base)}" data-title="${esc(baseTitle)}"${open ? ' open' : ''}>
 <div class="viewer-bar">${steps}<button type="button" data-close aria-label="Close" autofocus>${icon('M5 5l10 10M15 5 5 15')}</button></div>
-${projects.map(projectDetail).join('\n')}
+${projects.map((w) => projectDetail(w, site, w.slug === open)).join('\n')}
 </dialog>`
 }
 
-function projectDetail(w) {
+function projectDetail(w, site, open) {
   const tech = w.tech.join(', ')
   const links = [w.link && `<a href="${esc(w.link)}">Live demo ${glyph('↗')}</a>`, w.repo && `<a href="${esc(w.repo)}">Source ${glyph('↗')}</a>`].filter(Boolean)
-  return `<article class="project" id="${esc(w.slug)}" aria-labelledby="${esc(w.slug)}-title" hidden>
+  return `<article class="project" id="${esc(w.slug)}" aria-labelledby="${esc(w.slug)}-title" data-url="${esc(w.url)}" data-title="${esc(docTitle(site, w.title))}"${open ? '' : ' hidden'}>
 <h2 class="project-title" id="${esc(w.slug)}-title">${esc(w.title)}</h2>
 <div class="project-inner">
 <div class="project-text prose">
@@ -129,13 +139,13 @@ const card = (a) => {
   return `<li class="card reveal"><a href="${esc(a.url)}">${img}<time datetime="${a.date}">${a.date}</time><h3 class="card-title" style="view-transition-name:${vtName(a)}">${esc(a.title)}</h3>${a.description ? `<p class="card-desc">${esc(a.description)}</p>` : ''}</a></li>`
 }
 
-export function projectsPage({ projects, lede }) {
+export function projectsPage({ site, projects, lede, open }) {
   return `<section class="page-head">
 <h1>Projects</h1>
 ${lede ? `<p>${lede}</p>` : ''}
 </section>
 ${tiles(projects, 2, 2)}
-${viewer(projects)}`
+${viewer({ site, projects, base: '/projects/', baseTitle: docTitle(site, 'Projects'), open })}`
 }
 
 export function articlesPage({ articles, lede }) {

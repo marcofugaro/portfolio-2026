@@ -158,11 +158,15 @@ for (const e of [...projects, ...articles]) {
 }
 
 // Pages
-const ogImage = existsSync(join(pub, 'og.png')) ? '/og.png' : null
+const ogImage = existsSync(join(pub, 'og.png')) ? { src: '/og.png', size: imageSize(join(pub, 'og.png')), alt: t.docTitle(site) } : null
+// A page's share image: its cover where share cards take the format, the site's otherwise.
+const shareImage = (cover) => (/\.(jpe?g|png)$/i.test(cover?.src ?? '') ? cover : ogImage)
+const author = { '@type': 'Person', name: site.name, url: `${site.url}/` }
+const abs = (src) => src && site.url + src
 const pages = []
 function page(path, opts) {
   const file = join(out, path.endsWith('/') ? `${path}index.html` : path)
-  const html = t.layout({ site, path, css, ogImage, ...opts })
+  const html = t.layout({ site, path, css, image: ogImage, ...opts })
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, html)
   pages.push({ path, html, bytes: Buffer.byteLength(html), gzip: gzipSync(html).length })
@@ -172,6 +176,7 @@ const portraitFile = join(pub, site.portrait.src)
 page('/', {
   description: site.description,
   js,
+  schema: { ...author, jobTitle: site.role, description: site.description, sameAs: site.links.map((l) => l.href) },
   body: t.home({
     site,
     introHtml: renderInline(site.intro),
@@ -180,10 +185,21 @@ page('/', {
     articles: articles.slice(0, site.home.articles),
   }),
 })
-page('/projects/', { title: 'Projects', description: `Selected projects by ${site.name}.`, js, body: t.projectsPage({ projects, lede: site.projectsLede }) })
+page('/projects/', { title: 'Projects', description: listDescription('Projects', site.projectsLede), js, body: t.projectsPage({ site, projects, lede: site.projectsLede }) })
+for (const w of projects) {
+  const description = w.description || excerpt(w.html) || site.description
+  page(w.url, {
+    title: w.title,
+    description,
+    image: shareImage(w.cover),
+    schema: { '@type': 'CreativeWork', name: w.title, description, url: site.url + w.url, dateCreated: w.date, author, image: abs(w.cover.src) || undefined },
+    js,
+    body: t.projectsPage({ site, projects, lede: site.projectsLede, open: w.slug }),
+  })
+}
 page('/articles/', {
   title: 'Articles',
-  description: `Articles by ${site.name}.`,
+  description: listDescription('Articles', site.articlesLede),
   body: t.articlesPage({ articles, lede: site.articlesLede }),
 })
 articles.forEach((a, i) => {
@@ -191,6 +207,18 @@ articles.forEach((a, i) => {
     title: a.title,
     description: a.description || site.description,
     type: 'article',
+    image: shareImage(a.cover),
+    published: a.date,
+    schema: {
+      '@type': 'BlogPosting',
+      headline: a.title,
+      description: a.description || undefined,
+      datePublished: a.date,
+      url: site.url + a.url,
+      mainEntityOfPage: site.url + a.url,
+      image: abs(a.cover?.src) || undefined,
+      author,
+    },
     body: t.articlePage({ a, newer: articles[i - 1], older: articles[i + 1] }),
   })
 })
@@ -198,7 +226,7 @@ page('/404.html', { title: 'Not found', description: site.description, body: t.n
 
 const published = articles.filter((a) => !a.draft)
 writeFileSync(join(out, 'feed.xml'), t.feed({ site, articles: published }))
-writeFileSync(join(out, 'sitemap.xml'), t.sitemap({ site, paths: ['/', '/projects/', '/articles/', ...published.map((a) => a.url)] }))
+writeFileSync(join(out, 'sitemap.xml'), t.sitemap({ site, paths: ['/', '/projects/', ...projects.map((w) => w.url), '/articles/', ...published.map((a) => a.url)] }))
 writeFileSync(join(out, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${site.url}/sitemap.xml\n`)
 
 // Every local URL in the pages must be a file in dist/, with the case it has on disk: GitHub Pages is case-sensitive.
@@ -231,6 +259,17 @@ if (problems.length && !dev) {
 }
 rmSync(dist, { recursive: true, force: true })
 renameSync(out, dist)
+
+// "Projects by Marco Fugaro: experiments, …"
+function listDescription(kind, lede) {
+  return lede ? `${kind} by ${site.name}: ${lede[0].toLowerCase()}${lede.slice(1)}` : `${kind} by ${site.name}.`
+}
+
+// The start of the first paragraph, as plain text, for a page's description.
+function excerpt(html) {
+  const text = (html.match(/<p>([^]*?)<\/p>/)?.[1] ?? '').replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+  return text.length > 160 ? `${text.slice(0, 157).replace(/\s+\S*$/, '')}…` : text
+}
 
 function fail(message) {
   console.error(`build: ${message}`)

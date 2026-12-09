@@ -28,13 +28,14 @@ Front matter:
 | --- | --- | --- |
 | `title` | ✓ | ✓ |
 | `date` | `2026` or `2026-11`, newest first | `2026-12-01`, newest first |
-| `description` | | for lists, link previews and the feed |
+| `description` | for link previews; the start of its text by default | for lists, link previews and the feed |
 | `cover` | the grid's image; the first image by default | the card's image, and the wide image atop the page |
 | `tech` | `[Three.js, WebGPU]`, shown as Technologies | |
 | `link`, `repo` | live demo and source links | |
 | `draft: true` | shown by `npm run dev` only | same |
 
-A project shows in the grid as its cover, cropped to 4:3. Opened, its images and videos on lines of their own become the
+A project shows in the grid as its cover, cropped to 4:3, and has its own page at `/projects/<folder>/`: a cover opens
+its project in place and the address changes to it. Opened, its images and videos on lines of their own become the
 media column, overlapping like a collage, and their title becomes the caption; the rest is the description:
 
 ```md
@@ -47,6 +48,9 @@ article videos get controls. Prefer `.mp4` (H.264) at 1280 wide, and images at 1
 
 An article's card shows its `cover` cropped to 3:2, or its first image when it has none; only a `cover` also heads
 its page. Images on lines of their own run wider than the text.
+
+Link previews (X, LinkedIn, Slack, …) show a page's cover when it is a `.jpg` or `.png`, ideally 1200 × 630 or larger,
+and `public/og.png` otherwise. Every page also gets its canonical URL, a sitemap entry and structured data.
 
 `npm run build` fails on a link or media file that doesn't exist (names are case-sensitive on GitHub Pages), on a
 missing title or an invalid date; `npm run dev` shows the same problems as warnings. Name folders with letters,
@@ -62,7 +66,7 @@ black.
 - Each page inlines its CSS and script (a few KB gzipped together), so it renders in one request.
 - One font file, Geist Mono (Latin, all weights, 23 KB), preloaded and self-hosted.
 - Covers load lazily; the rest of a project's media loads only when the project opens.
-- Links prerender on hover in Chromium browsers (speculation rules), and pages cross-fade with the browser's own view
+- Links prerender on hover in Chromium browsers (speculation rules), except covers, which open in place, and pages cross-fade with the browser's own view
   transitions: a project's cover morphs into its viewer, an article's cover and title from the card into the page.
 
 ## Deploy
