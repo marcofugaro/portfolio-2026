@@ -483,6 +483,12 @@ main { flex: 1; }
 ::view-transition-old(*.media), ::view-transition-new(*.media) { height: 100%; object-fit: cover; }
 /* Only the cover moves between the page and the viewer */
 .vt-viewer :is(.site-header, .card-title, .card-img img) { view-transition-name: none !important; }
+/* Its crop goes from the tile's to the whole picture, or back; main.js sets both */
+::view-transition-image-pair(cover) { animation-name: cover-crop; }
+@keyframes cover-crop {
+  from { clip-path: var(--cover-crop-from); }
+  to { clip-path: var(--cover-crop-to, var(--cover-crop-from)); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   @view-transition { navigation: none; }

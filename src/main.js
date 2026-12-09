@@ -49,25 +49,55 @@ if (viewer) {
     }
   }
 
+  // A tile crops its cover to 4:3. While morphing, its image takes the picture's own shape, overflowing the frame,
+  // which snapshots ignore: both ends then show the whole picture, and the image pair's clip-path crops it.
+  // Returns that clip, in the image's own pixels.
+  function uncrop(el) {
+    const frame = el.closest('.tile-img')
+    if (!frame) return 'inset(0px)'
+    const f = frame.getBoundingClientRect()
+    const ratio = el.naturalWidth / el.naturalHeight || f.width / f.height
+    const w = Math.max(f.width, f.height * ratio)
+    const h = w / ratio
+    // The hover zoom holds still
+    el.style.scale = getComputedStyle(el).scale
+    Object.assign(el.style, { width: `${w}px`, height: `${h}px`, maxWidth: 'none', margin: `${(f.height - h) / 2}px ${(f.width - w) / 2}px` })
+    const r = el.getBoundingClientRect()
+    const k = r.width / w
+    return `inset(${(f.top - r.top) / k}px ${(r.right - f.right) / k}px ${(r.bottom - f.bottom) / k}px ${(f.left - r.left) / k}px)`
+  }
+
+  // Clears what the latest transition set
+  let tidy = () => {}
+
   // Runs update in a view transition, morphing `from` into what `to` returns once update has run.
   function transition(update, from, to) {
     if (!document.startViewTransition || reduced.matches) return update()
+    // Starting a transition skips any still running, which finishes too late to tidy up
+    tidy()
     let target
     root.classList.add('vt-viewer')
-    if (from) from.style.viewTransitionName = 'cover'
+    if (from) {
+      root.style.setProperty('--cover-crop-from', uncrop(from))
+      from.style.viewTransitionName = 'cover'
+    }
     const vt = document.startViewTransition(async () => {
-      if (from) from.style.viewTransitionName = ''
+      if (from) from.removeAttribute('style')
       update()
       target = from && to()
       if (target) {
+        root.style.setProperty('--cover-crop-to', uncrop(target))
         target.style.viewTransitionName = 'cover'
         if (target.decode) await Promise.race([target.decode().catch(() => {}), wait(300)])
       }
     })
-    vt.finished.finally(() => {
+    const done = (tidy = () => {
       root.classList.remove('vt-viewer')
-      if (target) target.style.viewTransitionName = ''
+      root.style.removeProperty('--cover-crop-from')
+      root.style.removeProperty('--cover-crop-to')
+      if (target) target.removeAttribute('style')
     })
+    vt.finished.finally(() => tidy === done && done())
   }
 
   function open(project, animate = true) {
@@ -91,7 +121,8 @@ if (viewer) {
     const cover = coverOf(project)
     transition(update, visible(cover) && cover, () => {
       const tile = tileOf(project)
-      tile?.scrollIntoView({ block: 'nearest' })
+      // All of it, so its reveal has finished
+      tile?.closest('.tile').scrollIntoView({ block: 'nearest' })
       return tile
     })
   }
