@@ -478,11 +478,33 @@ main { flex: 1; }
 ::view-transition-new(root) { animation: fade-in .6s var(--ease) both; }
 ::view-transition-group(*) { animation-duration: .6s; animation-timing-function: var(--ease); }
 /* Images morph between their crops */
-:is(.tile-img, .card-img, .article-cover, .m) > :is(img, video) { view-transition-class: media; }
+:is(.tile-img, .m) > :is(img, video) { view-transition-class: media; }
 ::view-transition-group(*.media) { animation-duration: .75s; }
 ::view-transition-old(*.media), ::view-transition-new(*.media) { height: 100%; object-fit: cover; }
+/* An article's cover morphs as one picture whose crop opens from the card's to the full cover, and closes back: the
+   card's snapshot sits centred on the full one, and where groups nest, the frame clips both, hover zoom included.
+   The pseudo-elements take the new page's classes: full on the article's page, card on a list. */
+.card-img, .article-cover { view-transition-class: frame; }
+.card-img > img { view-transition-class: card; view-transition-group: nearest; }
+.article-cover > img { view-transition-class: full; view-transition-group: nearest; }
+::view-transition-group(*.frame), ::view-transition-group(*.card),
+::view-transition-group(*.full) { animation-duration: .75s; }
+::view-transition-image-pair(*.frame) { display: none; }
+::view-transition-group-children(*.frame) { overflow: clip; }
+::view-transition-image-pair(*.card), ::view-transition-image-pair(*.full) { overflow: clip; }
+::view-transition-old(*.card), ::view-transition-new(*.full) { height: 100%; object-fit: cover; }
+::view-transition-new(*.card), ::view-transition-old(*.full) { height: 100%; object-fit: contain; }
+/* On the article's page, the card fades out over the full cover */
+::view-transition-old(*.full) { z-index: 1; animation-name: fade-out; }
+::view-transition-new(*.full) { animation: none; }
+/* On a list, the full cover shrinks to the card's crop, and the card fades in over it */
+::view-transition-old(*.card) { animation: none; }
+::view-transition-new(*.card) { animation-name: fade-out; animation-direction: reverse; animation-timing-function: linear; }
+/* Alone, they fade as usual */
+::view-transition-new(*.full):only-child, ::view-transition-old(*.card):only-child,
+::view-transition-new(*.card):only-child { animation: revert; }
 /* Only the cover moves between the page and the viewer */
-.vt-viewer :is(.site-header, .card-title, .card-img img) { view-transition-name: none !important; }
+.vt-viewer :is(.site-header, .card-title, .card-img, .card-img img) { view-transition-name: none !important; }
 /* Its crop goes from the tile's to the whole picture, or back; main.js sets both */
 ::view-transition-image-pair(cover) { animation-name: cover-crop; }
 @keyframes cover-crop {

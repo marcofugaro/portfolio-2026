@@ -121,8 +121,10 @@ const cards = (articles) =>
   articles.length ? `<ul class="cards">\n${articles.map(card).join('\n')}\n</ul>` : '<p class="empty">Coming soon.</p>'
 
 const card = (a) => {
+  // Its own cover morphs into its page's: the frame (f-) crops the picture (c-)
+  const name = (kind) => (a.cover.own ? ` style="view-transition-name:${vtName(a, kind)}"` : '')
   const img = a.cover
-    ? `<div class="card-img"><img src="${esc(a.cover.src)}" alt=""${dims(a.cover.size)} loading="lazy" decoding="async"${a.cover.own ? ` style="view-transition-name:${vtName(a, 'c')}"` : ''}></div>`
+    ? `<div class="card-img"${name('f')}><img src="${esc(a.cover.src)}" alt=""${dims(a.cover.size)} loading="lazy" decoding="async"${name('c')}></div>`
     : ''
   return `<li class="card reveal"><a href="${esc(a.url)}">${img}<time datetime="${a.date}">${a.date}</time><h3 class="card-title" style="view-transition-name:${vtName(a)}">${esc(a.title)}</h3>${a.description ? `<p class="card-desc">${esc(a.description)}</p>` : ''}</a></li>`
 }
@@ -158,7 +160,7 @@ export function articlePage({ a, newer, older }) {
 <h1 style="view-transition-name:${vtName(a)}">${esc(a.title)}</h1>
 <p class="article-meta"><time datetime="${a.date}">${longDate(a.date)}</time> · ${a.minutes} min read</p>
 </header>
-${a.cover?.own ? `<figure class="article-cover"><img src="${esc(a.cover.src)}" alt=""${dims(a.cover.size)} fetchpriority="high" style="view-transition-name:${vtName(a, 'c')}"></figure>\n` : ''}
+${a.cover?.own ? `<figure class="article-cover" style="view-transition-name:${vtName(a, 'f')}"><img src="${esc(a.cover.src)}" alt=""${dims(a.cover.size)} fetchpriority="high" style="view-transition-name:${vtName(a, 'c')}"></figure>\n` : ''}
 <div class="prose">
 ${a.html}</div>
 </article>
