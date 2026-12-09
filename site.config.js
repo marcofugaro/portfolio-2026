@@ -7,10 +7,11 @@ export default {
   intro: "Hi, I'm Marco, I make real-time graphics for the web: lighting, simulations and shaders that run right in your browser.",
   // Shown in yellow and black: any photo works, in colour or not.
   portrait: { src: '/images/portrait.svg', alt: 'Portrait of Marco Fugaro' },
+  // icon: x, github or linkedin (scripts/lib/icons.js); without one the label is shown as text.
   links: [
-    { label: 'X', href: 'https://x.com/marco_fugaro' },
-    { label: 'GitHub', href: 'https://github.com/marcofugaro' },
-    { label: 'LinkedIn', href: 'https://www.linkedin.com/in/marcofugaro/' },
+    { label: 'X', icon: 'x', href: 'https://x.com/marco_fugaro' },
+    { label: 'GitHub', icon: 'github', href: 'https://github.com/marcofugaro' },
+    { label: 'LinkedIn', icon: 'linkedin', href: 'https://www.linkedin.com/in/marcofugaro/' },
   ],
   projectsLede: 'Experiments, demos and tools, mostly real-time 3D in the browser.',
   articlesLede: 'Notes on rendering, the web and the things I build.',

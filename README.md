@@ -52,7 +52,8 @@ its page. Images on lines of their own run wider than the text.
 missing title or an invalid date; `npm run dev` shows the same problems as warnings. Name folders with letters,
 digits, `-` and `_`, and wrap file names with spaces in `<…>`: `![Alt](<my clip.mp4>)`.
 
-`site.config.js` holds the name, the intro sentence, the portrait and the links in the footer. Replace
+`site.config.js` holds the name, the intro sentence, the portrait and the links in the footer. A link with an
+`icon` (`x`, `github` or `linkedin`, from `scripts/lib/icons.js`) shows as that icon, otherwise as its label. Replace
 `public/images/portrait.svg` with a photo and point `portrait.src` at it: any photo works, it is shown in yellow and
 black.
 

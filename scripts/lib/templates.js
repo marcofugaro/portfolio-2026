@@ -1,3 +1,4 @@
+import icons from './icons.js'
 import { esc } from './util.js'
 
 // Page URLs all end in a slash, so feeds, media and 404.html are never prerendered.
@@ -15,6 +16,12 @@ export const longDate = (d) => {
   const [y, m, day] = String(d).split('-')
   const opts = { year: 'numeric', month: m && 'long', day: day && 'numeric', timeZone: 'UTC' }
   return new Date(Date.UTC(y, (m || 1) - 1, day || 1)).toLocaleDateString('en-GB', opts)
+}
+
+function socialLink(l) {
+  const d = icons[l.icon]
+  if (!d) return `<li><a href="${esc(l.href)}">${esc(l.label)}</a></li>`
+  return `<li><a class="icon" href="${esc(l.href)}" aria-label="${esc(l.label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></a></li>`
 }
 
 export function layout({ site, path, title, description, body, css, js, ogImage, type = 'website' }) {
@@ -51,7 +58,7 @@ ${url ? `<meta property="og:url" content="${esc(url)}">\n` : ''}${ogImage ? `<me
 ${body}
 </main>
 <footer class="site-footer">
-<ul class="social">${site.links.map((l) => `<li><a href="${esc(l.href)}">${esc(l.label)}</a></li>`).join('')}</ul>
+<ul class="social">${site.links.map(socialLink).join('')}</ul>
 <p class="colophon">© ${new Date().getFullYear()} ${esc(site.name)}</p>
 </footer>
 ${js ? `<script type="module">${js}</script>\n` : ''}</body>
