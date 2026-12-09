@@ -104,7 +104,6 @@ main { flex: 1; }
   line-height: 1.08;
   letter-spacing: -.055em;
 }
-.w { display: inline-block; animation: rise 1s var(--ease) both; animation-delay: calc(var(--i) * 32ms + 80ms); }
 
 .portrait {
   justify-self: end;
@@ -119,7 +118,6 @@ main { flex: 1; }
   object-fit: cover;
   filter: grayscale(1) contrast(1.1);
   mix-blend-mode: multiply;
-  animation: unveil 1.4s var(--ease) .3s both;
 }
 
 @media (min-width: 48rem) {
@@ -455,7 +453,6 @@ main { flex: 1; }
 /* Motion */
 
 @keyframes rise { from { opacity: 0; translate: 0 .45em; } }
-@keyframes unveil { from { clip-path: inset(100% 0 0); } to { clip-path: inset(0); } }
 @keyframes enter { from { opacity: 0; translate: 0 1.25rem; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes fade-in { from { opacity: 0; translate: 0 .75rem; } }

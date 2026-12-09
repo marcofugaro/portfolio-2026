@@ -59,22 +59,9 @@ ${js ? `<script type="module">${js}</script>\n` : ''}</body>
 `
 }
 
-// Words wrapped in spans for the staggered entrance; tags are left as they are. Without links in it, the heading is
-// named by its plain text and the spans are hidden, so screen readers read one sentence rather than word by word.
-function intro(html) {
-  let i = 0
-  const words = html
-    .split(/(<[^>]+>)/)
-    .map((part) => (part.startsWith('<') ? part : part.replace(/\S+/g, (w) => `<span class="w" style="--i:${i++}">${w}</span>`)))
-    .join('')
-  if (/<a\b/i.test(html)) return `<h1 class="intro">${words}</h1>`
-  const text = html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().replaceAll('"', '&quot;')
-  return `<h1 class="intro" aria-label="${text}"><span aria-hidden="true">${words}</span></h1>`
-}
-
 export function home({ site, introHtml, portrait, projects, articles }) {
   return `<section class="hero">
-${intro(introHtml)}
+<h1 class="intro">${introHtml}</h1>
 <figure class="portrait"><img src="${esc(portrait.src)}" alt="${esc(portrait.alt)}"${portrait.size ? ` width="${portrait.size.width}" height="${portrait.size.height}"` : ''} fetchpriority="high"></figure>
 </section>
 <section class="section" aria-labelledby="projects-title">
