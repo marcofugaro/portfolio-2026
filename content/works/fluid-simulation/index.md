@@ -9,5 +9,5 @@ Placeholder. A paragraph about what this work is, what made it interesting to bu
 
 A second paragraph can go into **how it works**, the technique behind it and the numbers that matter, like the frame time on a laptop.
 
-![Flow lines](flow.svg "Placeholder media: a video or an image goes here")
-![Vortex](vortex.svg "A second one overlaps the first")
+![Dye swirling through the fluid](cover.webp "Placeholder: a video or an image goes here")
+![A close-up of the vortices](detail.webp "A second one overlaps the first")

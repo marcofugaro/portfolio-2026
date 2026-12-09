@@ -1,6 +1,7 @@
 ---
 title: How this site is built
 date: 2026-11-12
+cover: cover.webp
 description: Markdown files, one small build script and no framework.
 ---
 

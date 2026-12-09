@@ -32,6 +32,7 @@ const body =
 title: ${quoted}
 date: ${date}
 description: One sentence for the lists and link previews.
+# cover: cover.jpg
 draft: true
 ---
 

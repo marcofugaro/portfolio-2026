@@ -4,8 +4,9 @@ const RELOAD = `<script>new EventSource('/__reload').onmessage=()=>location.relo
 // Page URLs all end in a slash, so feeds, media and 404.html are never prerendered.
 const SPECULATION = JSON.stringify({ prerender: [{ where: { href_matches: ['/', '/*/'] }, eagerness: 'moderate' }] })
 
-const pad = (n) => String(n).padStart(2, '0')
-const vtName = (a) => `a-${String(a.slug).replace(/[^\w-]/g, '-')}`
+// Names shared by an article's card and its page, which morph into each other.
+const vtName = (a, kind = 'a') => `${kind}-${String(a.slug).replace(/[^\w-]/g, '-')}`
+const dims = (size) => (size ? ` width="${size.width}" height="${size.height}"` : '')
 const year = (d) => String(d).slice(0, 4)
 // A decorative symbol, hidden so link names don't end in "right arrow".
 const glyph = (c) => `<span aria-hidden="true">${c}</span>`
@@ -51,7 +52,6 @@ ${url ? `<meta property="og:url" content="${esc(url)}">\n` : ''}${ogImage ? `<me
 ${body}
 </main>
 <footer class="site-footer">
-<p class="say-hi">Say hi <a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
 <ul class="social">${site.links.map((l) => `<li><a href="${esc(l.href)}">${esc(l.label)}</a></li>`).join('')}</ul>
 <p class="colophon">© ${new Date().getFullYear()} ${esc(site.name)}</p>
 </footer>
@@ -73,62 +73,85 @@ function intro(html) {
   return `<h1 class="intro" aria-label="${text}"><span aria-hidden="true">${words}</span></h1>`
 }
 
-export function home({ site, introHtml, portrait, works, worksTotal, articles, articlesTotal }) {
+export function home({ site, introHtml, portrait, works, articles }) {
   return `<section class="hero">
 ${intro(introHtml)}
 <figure class="portrait"><img src="${esc(portrait.src)}" alt="${esc(portrait.alt)}"${portrait.size ? ` width="${portrait.size.width}" height="${portrait.size.height}"` : ''} fetchpriority="high"></figure>
 </section>
 <section class="section" aria-labelledby="works-title">
-<div class="section-head reveal"><h2 id="works-title">Latest works</h2><a class="more" href="/works/">All works <span class="count">${pad(worksTotal)}</span> ${glyph('→')}</a></div>
-${worksList(works, 3)}
+<div class="section-head reveal"><h2 id="works-title">Latest works</h2><a class="more" href="/works/">All works ${glyph('→')}</a></div>
+${tiles(works, 3)}
+${viewer(works)}
 </section>
 <section class="section" aria-labelledby="articles-title">
-<div class="section-head reveal"><h2 id="articles-title">Articles</h2><a class="more" href="/articles/">All articles <span class="count">${pad(articlesTotal)}</span> ${glyph('→')}</a></div>
-${articlesList(articles)}
+<div class="section-head reveal"><h2 id="articles-title">Articles</h2><a class="more" href="/articles/">All articles ${glyph('→')}</a></div>
+${cards(articles)}
 </section>`
 }
 
-// Work titles are headings one level below the heading above the list.
-const worksList = (works, level) =>
+// Works show as covers; each opens its work in the viewer. Titles are headings one level below the one above.
+const tiles = (works, level, eager = 0) =>
   works.length
-    ? `<div class="works">\n${works.map((w, i) => workItem(w, i, level)).join('\n')}\n</div>`
+    ? `<ul class="tiles">\n${works.map((w, i) => tile(w, level, i < eager)).join('\n')}\n</ul>`
     : '<p class="empty">Coming soon.</p>'
 
-function workItem(w, i, level) {
-  const tech = w.tech.join(', ')
-  const links = [w.link && `<a href="${esc(w.link)}">Live demo ${glyph('↗')}</a>`, w.repo && `<a href="${esc(w.repo)}">Source ${glyph('↗')}</a>`].filter(Boolean)
-  return `<details class="work" id="${esc(w.slug)}">
-<summary class="reveal"><span class="work-n" aria-hidden="true">${pad(i + 1)}.</span><h${level} class="work-title">${esc(w.title)}</h${level}><span class="work-meta">${tech ? `<span>${esc(tech)}</span>` : ''}<span>${year(w.date)}</span></span><span class="work-icon" aria-hidden="true"></span></summary>
-<div class="work-body"><div class="work-inner">
-<div class="work-text prose">
-${w.html}${tech ? `<p class="work-tech"><strong>Technologies</strong>: ${esc(tech)}</p>\n` : ''}${links.length ? `<p class="work-links">${links.join(' ')}</p>\n` : ''}</div>
-${w.media.length ? `<div class="work-media">\n${w.media.join('\n')}\n</div>\n` : ''}</div></div>
-</details>`
+const tile = (w, level, eager) =>
+  `<li class="tile reveal"><a href="#${esc(w.slug)}" aria-haspopup="dialog"><div class="tile-img"><img src="${esc(w.cover.src)}" alt=""${dims(w.cover.size)}${eager ? '' : ' loading="lazy"'} decoding="async"></div><div class="tile-cap"><h${level} class="tile-title">${esc(w.title)}</h${level}><span>${year(w.date)}</span></div></a></li>`
+
+const icon = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`
+
+// One dialog holds every work on the page and shows one at a time.
+function viewer(works) {
+  if (!works.length) return ''
+  const steps = works.length > 1
+    ? `<button type="button" data-step="-1" aria-label="Previous work">${icon('M12.5 4 6.5 10l6 6')}</button><button type="button" data-step="1" aria-label="Next work">${icon('M7.5 4l6 6-6 6')}</button>`
+    : ''
+  return `<dialog class="viewer">
+<div class="viewer-bar">${steps}<button type="button" data-close aria-label="Close" autofocus>${icon('M5 5l10 10M15 5 5 15')}</button></div>
+${works.map(workDetail).join('\n')}
+</dialog>`
 }
 
-const articlesList = (articles) =>
-  articles.length ? `<ul class="articles">\n${articles.map(articleRow).join('\n')}\n</ul>` : '<p class="empty">Coming soon.</p>'
+function workDetail(w) {
+  const tech = w.tech.join(', ')
+  const links = [w.link && `<a href="${esc(w.link)}">Live demo ${glyph('↗')}</a>`, w.repo && `<a href="${esc(w.repo)}">Source ${glyph('↗')}</a>`].filter(Boolean)
+  return `<article class="work" id="${esc(w.slug)}" aria-labelledby="${esc(w.slug)}-title" hidden>
+<h2 class="work-title" id="${esc(w.slug)}-title">${esc(w.title)}</h2>
+<div class="work-inner">
+<div class="work-text prose">
+${w.html}${tech ? `<p class="work-tech"><strong>Technologies</strong>: ${esc(tech)}</p>\n` : ''}${links.length ? `<p class="work-links">${links.join(' ')}</p>\n` : ''}</div>
+${w.media.length ? `<div class="work-media">\n${w.media.join('\n')}\n</div>\n` : ''}</div>
+</article>`
+}
 
-const articleRow = (a) =>
-  `<li class="article-row reveal"><a href="${esc(a.url)}"><time datetime="${a.date}">${a.date}</time><span class="article-title" style="view-transition-name:${vtName(a)}">${esc(a.title)}</span>${a.description ? `<span class="article-desc">${esc(a.description)}</span>` : ''}<span class="arrow" aria-hidden="true">→</span></a></li>`
+const cards = (articles) =>
+  articles.length ? `<ul class="cards">\n${articles.map(card).join('\n')}\n</ul>` : '<p class="empty">Coming soon.</p>'
+
+const card = (a) => {
+  const img = a.cover
+    ? `<div class="card-img"><img src="${esc(a.cover.src)}" alt=""${dims(a.cover.size)} loading="lazy" decoding="async"${a.cover.own ? ` style="view-transition-name:${vtName(a, 'c')}"` : ''}></div>`
+    : ''
+  return `<li class="card reveal"><a href="${esc(a.url)}">${img}<time datetime="${a.date}">${a.date}</time><h3 class="card-title" style="view-transition-name:${vtName(a)}">${esc(a.title)}</h3>${a.description ? `<p class="card-desc">${esc(a.description)}</p>` : ''}</a></li>`
+}
 
 export function worksPage({ works, lede }) {
   return `<section class="page-head">
-<h1>Works <span class="count">${pad(works.length)}</span></h1>
+<h1>Works</h1>
 ${lede ? `<p>${lede}</p>` : ''}
 </section>
-${worksList(works, 2)}`
+${tiles(works, 2, 2)}
+${viewer(works)}`
 }
 
 export function articlesPage({ articles, lede }) {
   const years = Map.groupBy(articles, (a) => year(a.date))
   return `<section class="page-head">
-<h1>Articles <span class="count">${pad(articles.length)}</span></h1>
+<h1>Articles</h1>
 ${lede ? `<p>${lede}</p>` : ''}
 </section>
 ${
   articles.length
-    ? [...years].map(([y, list]) => `<section class="year" aria-label="${y}">\n<h2 class="reveal">${y}</h2>\n${articlesList(list)}\n</section>`).join('\n')
+    ? [...years].map(([y, list]) => `<section class="year" aria-label="${y}">\n<h2 class="reveal">${y}</h2>\n${cards(list)}\n</section>`).join('\n')
     : '<p class="empty">Coming soon.</p>'
 }`
 }
@@ -142,6 +165,7 @@ export function articlePage({ a, newer, older }) {
 <h1 style="view-transition-name:${vtName(a)}">${esc(a.title)}</h1>
 <p class="article-meta"><time datetime="${a.date}">${longDate(a.date)}</time> · ${a.minutes} min read</p>
 </header>
+${a.cover?.own ? `<figure class="article-cover"><img src="${esc(a.cover.src)}" alt=""${dims(a.cover.size)} fetchpriority="high" style="view-transition-name:${vtName(a, 'c')}"></figure>\n` : ''}
 <div class="prose">
 ${a.html}</div>
 </article>

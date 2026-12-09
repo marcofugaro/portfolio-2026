@@ -1,6 +1,7 @@
 ---
 title: Baking indirect lighting in the browser
 date: 2026-12-01
+cover: cover.webp
 description: How a lightmap can collect bounced light while you look at it, with no offline bake.
 ---
 

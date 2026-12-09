@@ -95,8 +95,8 @@ function posterOf(file) {
 const dims = (size) => (size ? ` width="${size.width}" height="${size.height}"` : '')
 
 // An image or a video; a video's poster is the image with its name next to it. In works, videos play when their
-// work opens, so their posters wait for it too (data-poster).
-function media({ work = false } = {}) {
+// work opens, so their posters wait for it too (data-poster). Images and posters are listed in `stills`.
+function media({ work = false, stills = [] } = {}) {
   let index = 0
   return (url, alt, title, block) => {
     const file = fileOf(url)
@@ -106,12 +106,14 @@ function media({ work = false } = {}) {
       const name = file && posterOf(file)
       const poster = name ? path.replace(/[^/]*$/, encodeURIComponent(name)) : null
       size = name ? imageSize(join(dirname(file), name)) : null
+      if (poster) stills.push({ src: poster, size })
       const type = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[extname(path).slice(1).toLowerCase()]
       const posterAttr = poster ? (work ? ` data-poster="${esc(poster)}"` : ` poster="${esc(poster)}"`) : ''
       const play = work ? ' muted loop playsinline' : ' controls playsinline'
       tag = `<video${dims(size)}${play} preload="none"${posterAttr}${alt ? ` aria-label="${esc(alt)}"` : ''}><source src="${esc(url)}"${type ? ` type="${type}"` : ''}></video>`
     } else {
       size = file && imageSize(file)
+      stills.push({ src: url, size })
       tag = `<img src="${esc(url)}" alt="${esc(alt)}"${dims(size)} loading="lazy" decoding="async">`
     }
     if (!block) return tag
@@ -122,21 +124,32 @@ function media({ work = false } = {}) {
 
 const list = (v) => (Array.isArray(v) ? v : v ? String(v).split(',') : []).map((s) => String(s).trim()).filter(Boolean)
 
-// Ids the templates use; all works share a page, so their heading ids are kept apart too.
-const loadedWorks = load('works')
-const workIds = new Set(['main', 'works-title', 'articles-title', ...loadedWorks.map((w) => w.slug)])
-const works = loadedWorks.map((w) => {
-  const collected = []
-  const html = renderMarkdown(w.body, { resolve: resolver(w), media: media({ work: true }), collect: collected, ids: workIds })
-  copyAssets(w)
-  return { ...w, tech: list(w.tech), html, media: collected }
-})
+const coverOf = (entry, stills) => {
+  const src = entry.cover && resolver(entry)(entry.cover)
+  return src ? { src, size: fileOf(src) && imageSize(fileOf(src)), own: true } : stills[0]
+}
 
 const articles = load('articles').map((a) => {
-  const html = renderMarkdown(a.body, { resolve: resolver(a), media: media(), ids: new Set(['main']) })
+  const stills = []
+  const html = renderMarkdown(a.body, { resolve: resolver(a), media: media({ stills }), ids: new Set(['main']) })
   const words = a.body.replace(/^(`{3,}|~{3,})[^]*?^\1/gm, ' ').split(/\s+/).filter(Boolean).length
   copyAssets(a)
-  return { ...a, html, minutes: Math.max(1, Math.round(words / 220)) }
+  // Its card shows its cover, or its first image; its page shows a cover named in the front matter.
+  return { ...a, html, cover: coverOf(a, stills), minutes: Math.max(1, Math.round(words / 220)) }
+})
+
+// Ids the templates use; all works share a page, so their heading ids are kept apart too.
+const loadedWorks = load('works')
+const workIds = new Set(['main', 'works-title', 'articles-title', ...loadedWorks.flatMap((w) => [w.slug, `${w.slug}-title`])])
+const works = loadedWorks.map((w) => {
+  const collected = []
+  const stills = []
+  const html = renderMarkdown(w.body, { resolve: resolver(w), media: media({ work: true, stills }), collect: collected, ids: workIds })
+  copyAssets(w)
+  // Its cover: the one named in the front matter, or its first image (or video poster).
+  const cover = coverOf(w, stills)
+  if (!cover) problems.push(`${w.url}: needs a cover: an image in its text, or cover: in its front matter`)
+  return { ...w, tech: list(w.tech), html, media: collected, cover: cover ?? { src: '', size: null } }
 })
 
 for (const e of [...works, ...articles]) {
@@ -164,9 +177,7 @@ page('/', {
     introHtml: renderInline(site.intro),
     portrait: { ...site.portrait, size: imageSize(portraitFile) },
     works: works.slice(0, site.home.works),
-    worksTotal: works.length,
     articles: articles.slice(0, site.home.articles),
-    articlesTotal: articles.length,
   }),
 })
 page('/works/', { title: 'Works', description: `Selected works by ${site.name}.`, js, body: t.worksPage({ works, lede: site.worksLede }) })

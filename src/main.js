@@ -1,74 +1,159 @@
-// Works open and close with an animated height; their videos load and play only while open and on screen.
+// Works open one at a time in a full-screen viewer, named by the URL's hash. Where view transitions run, the cover
+// morphs between its tile and the viewer. Videos play only while their work is open and they're on screen.
+const viewer = document.querySelector('.viewer')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-const EASE = 'cubic-bezier(.16, 1, .3, 1)'
 
-const onScreen = new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting } of entries) {
-    if (isIntersecting) target.play().catch(() => {})
-    else target.pause()
-  }
-})
+if (viewer) {
+  const works = [...viewer.querySelectorAll('.work')]
+  const root = document.documentElement
+  // The work shown, or being shown
+  let current = null
 
-function setOpen(work, open, animate = !reduced.matches) {
-  const body = work.querySelector('.work-body')
-  // A closed work's body still has a layout height (content-visibility: hidden), so it starts from 0.
-  const from = work.open ? body.getBoundingClientRect().height : 0
-  work.anim?.cancel()
-  body.style.overflow = ''
-  work.classList.toggle('closing', !open)
-  if (open) work.open = true
-  if (!animate || !work.open) {
-    work.open = open
-    work.classList.remove('closing')
-    return
-  }
-  const to = open ? body.getBoundingClientRect().height : 0
-  body.style.overflow = 'clip'
-  work.anim = body.animate({ height: [`${from}px`, `${to}px`] }, { duration: 650, easing: EASE })
-  work.anim.onfinish = () => {
-    body.style.overflow = ''
-    if (!open) {
-      work.open = false
-      work.classList.remove('closing')
+  const onScreen = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) target.play().catch(() => {})
+      else target.pause()
     }
-  }
-}
-
-for (const work of document.querySelectorAll('details.work')) {
-  work.querySelector('summary').addEventListener('click', (e) => {
-    e.preventDefault()
-    const open = !work.open || work.classList.contains('closing')
-    setOpen(work, open)
-    history.replaceState(null, '', open ? `#${work.id}` : location.pathname + location.search)
   })
 
-  work.addEventListener('toggle', () => {
+  const tileOf = (work) => document.querySelector(`.tile a[href="#${CSS.escape(work.id)}"] img`)
+  const coverOf = (work) => work.querySelector('.m:first-child > :is(img, video)')
+  const visible = (el) => {
+    if (!el) return false
+    const r = el.getBoundingClientRect()
+    return r.bottom > 0 && r.top < innerHeight
+  }
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  function show(work, prev) {
+    if (prev) hide(prev)
+    work.hidden = false
+    viewer.setAttribute('aria-labelledby', `${work.id}-title`)
+    const cover = coverOf(work)
+    if (cover?.tagName === 'IMG') cover.loading = 'eager'
     for (const video of work.querySelectorAll('video')) {
-      if (work.open) {
-        if (video.dataset.poster) video.poster = video.dataset.poster
-        video.removeAttribute('data-poster')
-        if (reduced.matches) video.controls = true
-        else onScreen.observe(video)
-      } else {
-        onScreen.unobserve(video)
-        video.pause()
-      }
+      if (video.dataset.poster) video.poster = video.dataset.poster
+      video.removeAttribute('data-poster')
+      if (reduced.matches) video.controls = true
+      else onScreen.observe(video)
     }
-  })
-}
-
-// Opens the work the URL's hash points to, or the one holding that element.
-function openFromHash() {
-  let id = location.hash.slice(1)
-  try {
-    id = decodeURIComponent(id)
-  } catch {}
-  const target = document.getElementById(id)
-  const work = target?.closest('details.work')
-  if (work) {
-    setOpen(work, true, false)
-    target.scrollIntoView()
+    if (!viewer.open) viewer.showModal()
+    viewer.scrollTop = 0
   }
+
+  function hide(work) {
+    work.hidden = true
+    for (const video of work.querySelectorAll('video')) {
+      onScreen.unobserve(video)
+      video.pause()
+    }
+  }
+
+  // Runs update in a view transition, morphing `from` into what `to` returns once update has run.
+  function transition(update, from, to) {
+    if (!document.startViewTransition || reduced.matches) return update()
+    let target
+    root.classList.add('vt-viewer')
+    if (from) from.style.viewTransitionName = 'cover'
+    const vt = document.startViewTransition(async () => {
+      if (from) from.style.viewTransitionName = ''
+      update()
+      target = from && to()
+      if (target) {
+        target.style.viewTransitionName = 'cover'
+        if (target.decode) await Promise.race([target.decode().catch(() => {}), wait(300)])
+      }
+    })
+    vt.finished.finally(() => {
+      root.classList.remove('vt-viewer')
+      if (target) target.style.viewTransitionName = ''
+    })
+  }
+
+  function open(work, animate = true) {
+    if (work === current) return
+    const prev = current
+    current = work
+    if (!animate) return show(work, prev)
+    const tile = !prev && tileOf(work)
+    transition(() => show(work, prev), visible(tile) && tile, () => coverOf(work))
+  }
+
+  function close(animate = true) {
+    const work = current
+    if (!work) return
+    current = null
+    const update = () => {
+      hide(work)
+      viewer.close()
+    }
+    if (!animate) return update()
+    const cover = coverOf(work)
+    transition(update, visible(cover) && cover, () => {
+      const tile = tileOf(work)
+      tile?.scrollIntoView({ block: 'nearest' })
+      return tile
+    })
+  }
+
+  function step(by) {
+    const next = works[(works.indexOf(current) + by + works.length) % works.length]
+    history.replaceState(history.state, '', `#${next.id}`)
+    open(next)
+  }
+
+  // Opening from a tile adds a history entry, so Back closes the work.
+  function leave() {
+    if (history.state?.work) return history.back()
+    history.replaceState(null, '', location.pathname + location.search)
+    close()
+  }
+
+  // The hash names a work, or an element inside one.
+  function sync(animate = true) {
+    let id = location.hash.slice(1)
+    try {
+      id = decodeURIComponent(id)
+    } catch {}
+    const target = id && document.getElementById(id)
+    const work = target && viewer.contains(target) ? target.closest('.work') : null
+    if (!work) return close(animate)
+    open(work, animate)
+    if (target !== work && !work.hidden) target.scrollIntoView()
+  }
+
+  for (const a of document.querySelectorAll('.tile a')) {
+    a.addEventListener('click', (e) => {
+      const work = works.find((w) => `#${w.id}` === a.hash)
+      if (!work || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      history.pushState({ work: work.id }, '', a.hash)
+      open(work)
+    })
+  }
+
+  viewer.addEventListener('click', (e) => {
+    const button = e.target.closest('button')
+    if (button?.dataset.step) step(Number(button.dataset.step))
+    else if (button?.hasAttribute('data-close')) leave()
+  })
+  viewer.addEventListener('keydown', (e) => {
+    if (works.length < 2 || e.target.closest('video') || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+    step(e.key === 'ArrowLeft' ? -1 : 1)
+  })
+  viewer.addEventListener('cancel', (e) => {
+    e.preventDefault()
+    leave()
+  })
+  // Closed by the browser rather than by close(): tidy up and drop the hash.
+  viewer.addEventListener('close', () => {
+    if (!current) return
+    hide(current)
+    current = null
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+  })
+
+  addEventListener('popstate', () => sync())
+  addEventListener('hashchange', () => sync())
+  sync(false)
 }
-openFromHash()
-addEventListener('hashchange', openFromHash)

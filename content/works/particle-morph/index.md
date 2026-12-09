@@ -8,4 +8,4 @@ repo: https://github.com/marcofugaro
 
 Placeholder. A million particles that morph between shapes, driven by a curl-noise field. Replace this text with the real story of the work.
 
-![Halftone sphere](halftone.svg "Placeholder media")
+![Glowing particles tracing a knot](cover.webp "Placeholder media")

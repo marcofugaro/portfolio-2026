@@ -1,6 +1,6 @@
 # marcofuga.ro
 
-A small, fast portfolio: an intro, works that open in place, and articles written in Markdown. A build script turns
+A small, fast portfolio: an intro, a grid of works that open full screen, and articles written in Markdown. A build script turns
 `content/` into plain HTML in `dist/`; the only dependency is [marked](https://marked.js.org), at build time.
 
 ```sh
@@ -18,7 +18,7 @@ Each work and article is a folder with an `index.md` and the files it uses, link
 ```
 content/
   works/indirect-lighting/index.md, living-room.jpg
-  articles/hello-world/index.md
+  articles/hello-world/index.md, cover.webp
 ```
 
 Front matter:
@@ -28,12 +28,13 @@ Front matter:
 | `title` | ✓ | ✓ |
 | `date` | `2026` or `2026-11`, newest first | `2026-12-01`, newest first |
 | `description` | | for lists, link previews and the feed |
+| `cover` | the grid's image; the first image by default | the card's image, and the wide image atop the page |
 | `tech` | `[Three.js, WebGPU]`, shown as Technologies | |
 | `link`, `repo` | live demo and source links | |
 | `draft: true` | shown by `npm run dev` only | same |
 
-In a work, images and videos on lines of their own become the media column, overlapping like a collage, and their
-title becomes the caption; the rest is the description:
+A work shows in the grid as its cover, cropped to 4:3. Opened, its images and videos on lines of their own become the
+media column, overlapping like a collage, and their title becomes the caption; the rest is the description:
 
 ```md
 ![Alt text](clip.mp4 "Scene from Serene Minimalist Living Room from BlendKit.com")
@@ -43,11 +44,14 @@ A video's poster is the image with the same name next to it (`clip.mp4` → `cli
 which also gives the video its size. Work videos play muted and looped while their work is open and on screen;
 article videos get controls. Prefer `.mp4` (H.264) at 1280 wide, and images at 1600 wide, as `.jpg` or `.webp`.
 
+An article's card shows its `cover` cropped to 3:2, or its first image when it has none; only a `cover` also heads
+its page. Images on lines of their own run wider than the text.
+
 `npm run build` fails on a link or media file that doesn't exist (names are case-sensitive on GitHub Pages), on a
 missing title or an invalid date; `npm run dev` shows the same problems as warnings. Name folders with letters,
 digits, `-` and `_`, and wrap file names with spaces in `<…>`: `![Alt](<my clip.mp4>)`.
 
-`site.config.js` holds the name, the intro sentence, the portrait, the email and the links. Replace
+`site.config.js` holds the name, the intro sentence, the portrait and the links in the footer. Replace
 `public/images/portrait.svg` with a photo and point `portrait.src` at it: any photo works, it is shown in yellow and
 black.
 
@@ -55,9 +59,9 @@ black.
 
 - Each page inlines its CSS and script (a few KB gzipped together), so it renders in one request.
 - One font file, Geist Mono (Latin, all weights, 23 KB), preloaded and self-hosted.
-- Work media loads only when the work opens; images and article videos load lazily.
+- Covers load lazily; the rest of a work's media loads only when the work opens.
 - Links prerender on hover in Chromium browsers (speculation rules), and pages cross-fade with the browser's own view
-  transitions; the title of an article morphs from the list into the page.
+  transitions: a work's cover morphs into its viewer, an article's cover and title from the card into the page.
 
 ## Deploy
 
