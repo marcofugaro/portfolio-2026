@@ -15,5 +15,5 @@ export default {
   worksLede: 'Experiments, demos and tools, mostly real-time 3D in the browser.',
   articlesLede: 'Notes on rendering, the web and the things I build.',
   // How many of each the home page lists.
-  home: { works: 4, articles: 3 },
+  home: { works: 3, articles: 3 },
 }

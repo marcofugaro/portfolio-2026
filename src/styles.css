@@ -163,9 +163,15 @@ main { flex: 1; }
   list-style: none;
 }
 @media (min-width: 48rem) {
-  .tiles { grid-template-columns: 1fr 1fr; padding-bottom: var(--stagger); }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: var(--stagger); }
   /* The negative margin keeps the row's height */
   .tile:nth-child(even) { margin-block: var(--stagger) calc(var(--stagger) * -1); }
+}
+/* Three columns, the middle one lower */
+@media (min-width: 64rem) {
+  .tiles { --stagger: clamp(3rem, 6vw, 6rem); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tile:nth-child(n) { margin-block: 0; }
+  .tile:nth-child(3n + 2) { margin-block: var(--stagger) calc(var(--stagger) * -1); }
 }
 .tile a { display: block; text-decoration: none; }
 .tile a:focus-visible { outline-offset: 6px; }
