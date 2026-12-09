@@ -12,8 +12,8 @@ export default {
     { label: 'GitHub', href: 'https://github.com/marcofugaro' },
     { label: 'LinkedIn', href: 'https://www.linkedin.com/in/marcofugaro/' },
   ],
-  worksLede: 'Experiments, demos and tools, mostly real-time 3D in the browser.',
+  projectsLede: 'Experiments, demos and tools, mostly real-time 3D in the browser.',
   articlesLede: 'Notes on rendering, the web and the things I build.',
   // How many of each the home page lists.
-  home: { works: 3, articles: 3 },
+  home: { projects: 3, articles: 3 },
 }

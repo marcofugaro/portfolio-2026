@@ -45,7 +45,7 @@ ${url ? `<meta property="og:url" content="${esc(url)}">\n` : ''}${ogImage ? `<me
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
 <a class="wordmark" href="/"${path === '/' ? ' aria-current="page"' : ''}>${esc(site.name)}</a>
-<nav aria-label="Main"><a href="/works/"${current('/works/')}>Works</a><a href="/articles/"${current('/articles/')}>Articles</a></nav>
+<nav aria-label="Main"><a href="/projects/"${current('/projects/')}>Projects</a><a href="/articles/"${current('/articles/')}>Articles</a></nav>
 </header>
 <main id="main">
 ${body}
@@ -72,15 +72,15 @@ function intro(html) {
   return `<h1 class="intro" aria-label="${text}"><span aria-hidden="true">${words}</span></h1>`
 }
 
-export function home({ site, introHtml, portrait, works, articles }) {
+export function home({ site, introHtml, portrait, projects, articles }) {
   return `<section class="hero">
 ${intro(introHtml)}
 <figure class="portrait"><img src="${esc(portrait.src)}" alt="${esc(portrait.alt)}"${portrait.size ? ` width="${portrait.size.width}" height="${portrait.size.height}"` : ''} fetchpriority="high"></figure>
 </section>
-<section class="section" aria-labelledby="works-title">
-<div class="section-head reveal"><h2 id="works-title">Latest works</h2><a class="more" href="/works/">All works ${glyph('→')}</a></div>
-${tiles(works, 3)}
-${viewer(works)}
+<section class="section" aria-labelledby="projects-title">
+<div class="section-head reveal"><h2 id="projects-title">Latest projects</h2><a class="more" href="/projects/">All projects ${glyph('→')}</a></div>
+${tiles(projects, 3)}
+${viewer(projects)}
 </section>
 <section class="section" aria-labelledby="articles-title">
 <div class="section-head reveal"><h2 id="articles-title">Articles</h2><a class="more" href="/articles/">All articles ${glyph('→')}</a></div>
@@ -88,10 +88,10 @@ ${cards(articles)}
 </section>`
 }
 
-// Works show as covers; each opens its work in the viewer. Titles are headings one level below the one above.
-const tiles = (works, level, eager = 0) =>
-  works.length
-    ? `<ul class="tiles">\n${works.map((w, i) => tile(w, level, i < eager)).join('\n')}\n</ul>`
+// Projects show as covers; each opens its project in the viewer. Titles are headings one level below the one above.
+const tiles = (projects, level, eager = 0) =>
+  projects.length
+    ? `<ul class="tiles">\n${projects.map((w, i) => tile(w, level, i < eager)).join('\n')}\n</ul>`
     : '<p class="empty">Coming soon.</p>'
 
 const tile = (w, level, eager) =>
@@ -99,27 +99,27 @@ const tile = (w, level, eager) =>
 
 const icon = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`
 
-// One dialog holds every work on the page and shows one at a time.
-function viewer(works) {
-  if (!works.length) return ''
-  const steps = works.length > 1
-    ? `<button type="button" data-step="-1" aria-label="Previous work">${icon('M12.5 4 6.5 10l6 6')}</button><button type="button" data-step="1" aria-label="Next work">${icon('M7.5 4l6 6-6 6')}</button>`
+// One dialog holds every project on the page and shows one at a time.
+function viewer(projects) {
+  if (!projects.length) return ''
+  const steps = projects.length > 1
+    ? `<button type="button" data-step="-1" aria-label="Previous project">${icon('M12.5 4 6.5 10l6 6')}</button><button type="button" data-step="1" aria-label="Next project">${icon('M7.5 4l6 6-6 6')}</button>`
     : ''
   return `<dialog class="viewer">
 <div class="viewer-bar">${steps}<button type="button" data-close aria-label="Close" autofocus>${icon('M5 5l10 10M15 5 5 15')}</button></div>
-${works.map(workDetail).join('\n')}
+${projects.map(projectDetail).join('\n')}
 </dialog>`
 }
 
-function workDetail(w) {
+function projectDetail(w) {
   const tech = w.tech.join(', ')
   const links = [w.link && `<a href="${esc(w.link)}">Live demo ${glyph('↗')}</a>`, w.repo && `<a href="${esc(w.repo)}">Source ${glyph('↗')}</a>`].filter(Boolean)
-  return `<article class="work" id="${esc(w.slug)}" aria-labelledby="${esc(w.slug)}-title" hidden>
-<h2 class="work-title" id="${esc(w.slug)}-title">${esc(w.title)}</h2>
-<div class="work-inner">
-<div class="work-text prose">
-${w.html}${tech ? `<p class="work-tech"><strong>Technologies</strong>: ${esc(tech)}</p>\n` : ''}${links.length ? `<p class="work-links">${links.join(' ')}</p>\n` : ''}</div>
-${w.media.length ? `<div class="work-media">\n${w.media.join('\n')}\n</div>\n` : ''}</div>
+  return `<article class="project" id="${esc(w.slug)}" aria-labelledby="${esc(w.slug)}-title" hidden>
+<h2 class="project-title" id="${esc(w.slug)}-title">${esc(w.title)}</h2>
+<div class="project-inner">
+<div class="project-text prose">
+${w.html}${tech ? `<p class="project-tech"><strong>Technologies</strong>: ${esc(tech)}</p>\n` : ''}${links.length ? `<p class="project-links">${links.join(' ')}</p>\n` : ''}</div>
+${w.media.length ? `<div class="project-media">\n${w.media.join('\n')}\n</div>\n` : ''}</div>
 </article>`
 }
 
@@ -133,13 +133,13 @@ const card = (a) => {
   return `<li class="card reveal"><a href="${esc(a.url)}">${img}<time datetime="${a.date}">${a.date}</time><h3 class="card-title" style="view-transition-name:${vtName(a)}">${esc(a.title)}</h3>${a.description ? `<p class="card-desc">${esc(a.description)}</p>` : ''}</a></li>`
 }
 
-export function worksPage({ works, lede }) {
+export function projectsPage({ projects, lede }) {
   return `<section class="page-head">
-<h1>Works</h1>
+<h1>Projects</h1>
 ${lede ? `<p>${lede}</p>` : ''}
 </section>
-${tiles(works, 2, 2)}
-${viewer(works)}`
+${tiles(projects, 2, 2)}
+${viewer(projects)}`
 }
 
 export function articlesPage({ articles, lede }) {

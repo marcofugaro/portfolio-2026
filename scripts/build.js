@@ -50,7 +50,7 @@ function load(kind) {
     .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
 }
 
-// Articles need the day, for their page and the feed; works show the year.
+// Articles need the day, for their page and the feed; projects show the year.
 function validDate(d, full) {
   const day = `${d}-01-01`.slice(0, 10)
   const t = new Date(`${day}T00:00:00Z`)
@@ -94,9 +94,9 @@ function posterOf(file) {
 
 const dims = (size) => (size ? ` width="${size.width}" height="${size.height}"` : '')
 
-// An image or a video; a video's poster is the image with its name next to it. In works, videos play when their
-// work opens, so their posters wait for it too (data-poster). Images and posters are listed in `stills`.
-function media({ work = false, stills = [] } = {}) {
+// An image or a video; a video's poster is the image with its name next to it. In projects, videos play when their
+// project opens, so their posters wait for it too (data-poster). Images and posters are listed in `stills`.
+function media({ project = false, stills = [] } = {}) {
   let index = 0
   return (url, alt, title, block) => {
     const file = fileOf(url)
@@ -108,8 +108,8 @@ function media({ work = false, stills = [] } = {}) {
       size = name ? imageSize(join(dirname(file), name)) : null
       if (poster) stills.push({ src: poster, size })
       const type = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[extname(path).slice(1).toLowerCase()]
-      const posterAttr = poster ? (work ? ` data-poster="${esc(poster)}"` : ` poster="${esc(poster)}"`) : ''
-      const play = work ? ' muted loop playsinline' : ' controls playsinline'
+      const posterAttr = poster ? (project ? ` data-poster="${esc(poster)}"` : ` poster="${esc(poster)}"`) : ''
+      const play = project ? ' muted loop playsinline' : ' controls playsinline'
       tag = `<video${dims(size)}${play} preload="none"${posterAttr}${alt ? ` aria-label="${esc(alt)}"` : ''}><source src="${esc(url)}"${type ? ` type="${type}"` : ''}></video>`
     } else {
       size = file && imageSize(file)
@@ -117,7 +117,7 @@ function media({ work = false, stills = [] } = {}) {
       tag = `<img src="${esc(url)}" alt="${esc(alt)}"${dims(size)} loading="lazy" decoding="async">`
     }
     if (!block) return tag
-    const style = work ? ` style="--i:${index++}${size ? `;--ar:${+(size.width / size.height).toFixed(3)}` : ''}"` : ''
+    const style = project ? ` style="--i:${index++}${size ? `;--ar:${+(size.width / size.height).toFixed(3)}` : ''}"` : ''
     return `<figure class="m"${style}>${tag}${title ? `<figcaption>${esc(title)}</figcaption>` : ''}</figure>`
   }
 }
@@ -138,13 +138,13 @@ const articles = load('articles').map((a) => {
   return { ...a, html, cover: coverOf(a, stills), minutes: Math.max(1, Math.round(words / 220)) }
 })
 
-// Ids the templates use; all works share a page, so their heading ids are kept apart too.
-const loadedWorks = load('works')
-const workIds = new Set(['main', 'works-title', 'articles-title', ...loadedWorks.flatMap((w) => [w.slug, `${w.slug}-title`])])
-const works = loadedWorks.map((w) => {
+// Ids the templates use; all projects share a page, so their heading ids are kept apart too.
+const loadedProjects = load('projects')
+const projectIds = new Set(['main', 'projects-title', 'articles-title', ...loadedProjects.flatMap((w) => [w.slug, `${w.slug}-title`])])
+const projects = loadedProjects.map((w) => {
   const collected = []
   const stills = []
-  const html = renderMarkdown(w.body, { resolve: resolver(w), media: media({ work: true, stills }), collect: collected, ids: workIds })
+  const html = renderMarkdown(w.body, { resolve: resolver(w), media: media({ project: true, stills }), collect: collected, ids: projectIds })
   copyAssets(w)
   // Its cover: the one named in the front matter, or its first image (or video poster).
   const cover = coverOf(w, stills)
@@ -152,7 +152,7 @@ const works = loadedWorks.map((w) => {
   return { ...w, tech: list(w.tech), html, media: collected, cover: cover ?? { src: '', size: null } }
 })
 
-for (const e of [...works, ...articles]) {
+for (const e of [...projects, ...articles]) {
   const stray = e.html.replace(/<pre[^]*?<\/pre>|<code>[^]*?<\/code>/g, '').match(/!\[[^\]\n]*\]\([^)\n]*\)?/)
   if (stray) problems.push(`${e.url}: "${stray[0]}" is not an image: wrap a file name with spaces in <…>, as in ![Alt](<my image.jpg>)`)
 }
@@ -176,11 +176,11 @@ page('/', {
     site,
     introHtml: renderInline(site.intro),
     portrait: { ...site.portrait, size: imageSize(portraitFile) },
-    works: works.slice(0, site.home.works),
+    projects: projects.slice(0, site.home.projects),
     articles: articles.slice(0, site.home.articles),
   }),
 })
-page('/works/', { title: 'Works', description: `Selected works by ${site.name}.`, js, body: t.worksPage({ works, lede: site.worksLede }) })
+page('/projects/', { title: 'Projects', description: `Selected projects by ${site.name}.`, js, body: t.projectsPage({ projects, lede: site.projectsLede }) })
 page('/articles/', {
   title: 'Articles',
   description: `Articles by ${site.name}.`,
@@ -198,7 +198,7 @@ page('/404.html', { title: 'Not found', description: site.description, body: t.n
 
 const published = articles.filter((a) => !a.draft)
 writeFileSync(join(out, 'feed.xml'), t.feed({ site, articles: published }))
-writeFileSync(join(out, 'sitemap.xml'), t.sitemap({ site, paths: ['/', '/works/', '/articles/', ...published.map((a) => a.url)] }))
+writeFileSync(join(out, 'sitemap.xml'), t.sitemap({ site, paths: ['/', '/projects/', '/articles/', ...published.map((a) => a.url)] }))
 writeFileSync(join(out, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${site.url}/sitemap.xml\n`)
 
 // Every local URL in the pages must be a file in dist/, with the case it has on disk: GitHub Pages is case-sensitive.
@@ -219,7 +219,7 @@ for (const [url, on] of broken) problems.push(`broken link ${url} on ${on.join('
 
 if (!args.has('--quiet')) {
   const kb = (n) => `${(n / 1024).toFixed(1)} KB`.padStart(9)
-  console.log(`built ${works.length} works, ${articles.length} articles into ${relative(process.cwd(), dist) || '.'}/`)
+  console.log(`built ${projects.length} projects, ${articles.length} articles into ${relative(process.cwd(), dist) || '.'}/`)
   for (const p of pages) console.log(`${kb(p.bytes)} ${kb(p.gzip)} gz  ${p.path}`)
 }
 

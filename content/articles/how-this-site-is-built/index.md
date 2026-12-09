@@ -13,4 +13,4 @@ Writing a new article is one command:
 npm run new -- article "My new article"
 ```
 
-The page transitions are the browser's own, and the only JavaScript opens and closes the works.
+The page transitions are the browser's own, and the only JavaScript opens and closes the projects.

@@ -1,12 +1,12 @@
-// Starts an entry: `npm run new -- article "Title"` or `npm run new -- work "Title"`.
+// Starts an entry: `npm run new -- article "Title"` or `npm run new -- project "Title"`.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { slugify } from './lib/util.js'
 
 const [kind, ...words] = process.argv.slice(2)
 const title = words.join(' ').trim()
-if (!['article', 'work'].includes(kind) || !title) {
-  console.error('usage: npm run new -- article "Title"\n       npm run new -- work "Title"')
+if (!['article', 'project'].includes(kind) || !title) {
+  console.error('usage: npm run new -- article "Title"\n       npm run new -- project "Title"')
   process.exit(1)
 }
 
@@ -22,8 +22,8 @@ if (existsSync(file)) {
   process.exit(1)
 }
 
-// Local date, as YYYY-MM-DD; works show only the year, so they get YYYY-MM.
-const date = new Date().toLocaleDateString('sv').slice(0, kind === 'work' ? 7 : 10)
+// Local date, as YYYY-MM-DD; projects show only the year, so they get YYYY-MM.
+const date = new Date().toLocaleDateString('sv').slice(0, kind === 'project' ? 7 : 10)
 // The front matter parser strips the outer quotes and keeps the rest as written.
 const quoted = title.includes('"') && !title.includes("'") ? `'${title}'` : `"${title}"`
 const body =

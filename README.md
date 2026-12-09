@@ -1,6 +1,6 @@
 # marcofuga.ro
 
-A small, fast portfolio: an intro, a grid of works that open full screen, and articles written in Markdown. A build script turns
+A small, fast portfolio: an intro, a grid of projects that open full screen, and articles written in Markdown. A build script turns
 `content/` into plain HTML in `dist/`. The dependencies are [marked](https://marked.js.org), at build time, and
 [serve](https://github.com/vercel/serve), for `npm run dev`; pages ship none.
 
@@ -9,22 +9,22 @@ npm install     # Node 22 or newer
 npm run dev     # http://localhost:5179: rebuilds on every change (refresh to see it), shows drafts; errors in the terminal
 npm run build   # dist/, what GitHub Pages serves
 npm run new -- article "My article title"   # content/articles/my-article-title/index.md, a draft
-npm run new -- work "My work title"
+npm run new -- project "My project title"
 ```
 
 ## Content
 
-Each work and article is a folder with an `index.md` and the files it uses, linked by name.
+Each project and article is a folder with an `index.md` and the files it uses, linked by name.
 
 ```
 content/
-  works/indirect-lighting/index.md, living-room.jpg
+  projects/indirect-lighting/index.md, living-room.jpg
   articles/hello-world/index.md, cover.webp
 ```
 
 Front matter:
 
-| Field | Works | Articles |
+| Field | Projects | Articles |
 | --- | --- | --- |
 | `title` | ✓ | ✓ |
 | `date` | `2026` or `2026-11`, newest first | `2026-12-01`, newest first |
@@ -34,7 +34,7 @@ Front matter:
 | `link`, `repo` | live demo and source links | |
 | `draft: true` | shown by `npm run dev` only | same |
 
-A work shows in the grid as its cover, cropped to 4:3. Opened, its images and videos on lines of their own become the
+A project shows in the grid as its cover, cropped to 4:3. Opened, its images and videos on lines of their own become the
 media column, overlapping like a collage, and their title becomes the caption; the rest is the description:
 
 ```md
@@ -42,7 +42,7 @@ media column, overlapping like a collage, and their title becomes the caption; t
 ```
 
 A video's poster is the image with the same name next to it (`clip.mp4` → `clip.jpg`, `.png`, `.webp` or `.avif`),
-which also gives the video its size. Work videos play muted and looped while their work is open and on screen;
+which also gives the video its size. Project videos play muted and looped while their project is open and on screen;
 article videos get controls. Prefer `.mp4` (H.264) at 1280 wide, and images at 1600 wide, as `.jpg` or `.webp`.
 
 An article's card shows its `cover` cropped to 3:2, or its first image when it has none; only a `cover` also heads
@@ -60,9 +60,9 @@ black.
 
 - Each page inlines its CSS and script (a few KB gzipped together), so it renders in one request.
 - One font file, Geist Mono (Latin, all weights, 23 KB), preloaded and self-hosted.
-- Covers load lazily; the rest of a work's media loads only when the work opens.
+- Covers load lazily; the rest of a project's media loads only when the project opens.
 - Links prerender on hover in Chromium browsers (speculation rules), and pages cross-fade with the browser's own view
-  transitions: a work's cover morphs into its viewer, an article's cover and title from the card into the page.
+  transitions: a project's cover morphs into its viewer, an article's cover and title from the card into the page.
 
 ## Deploy
 
