@@ -7,7 +7,7 @@ const SPECULATION = JSON.stringify({
 })
 
 // Names shared by an article's card and its page, which morph into each other.
-const vtName = (a, kind = 'a') => `${kind}-${String(a.slug).replace(/[^\w-]/g, '-')}`
+const vtName = (a, kind) => `${kind}-${String(a.slug).replace(/[^\w-]/g, '-')}`
 const dims = (size) => (size ? ` width="${size.width}" height="${size.height}"` : '')
 const year = (d) => String(d).slice(0, 4)
 // A decorative symbol, hidden so link names don't end in "right arrow".
@@ -22,8 +22,8 @@ export const longDate = (d) => {
 
 function socialLink(l) {
   const d = icons[l.icon]
-  if (!d) return `<li><a href="${esc(l.href)}" rel="me">${esc(l.label)}</a></li>`
-  return `<li><a class="icon" href="${esc(l.href)}" rel="me" aria-label="${esc(l.label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></a></li>`
+  if (!d) return `<li><a href="${esc(l.href)}" rel="me" target="_blank">${esc(l.label)}</a></li>`
+  return `<li><a class="icon" href="${esc(l.href)}" rel="me" target="_blank" aria-label="${esc(l.label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></a></li>`
 }
 
 export const docTitle = (site, title) => (title ? `${title} — ${site.name}` : `${site.name} — ${site.role}`)
@@ -45,7 +45,7 @@ export function layout({ site, path, title, description, body, css, js, image, p
 <title>${esc(docTitle(site, title))}</title>
 <meta name="description" content="${esc(description)}">
 ${url ? `<link rel="canonical" href="${esc(url)}">` : '<meta name="robots" content="noindex">'}
-<meta name="theme-color" content="#f2c744">
+<meta name="theme-color" content="#21201f">
 <meta property="og:type" content="${type}">
 <meta property="og:site_name" content="${esc(site.name)}">
 <meta property="og:title" content="${esc(title || site.name)}">
@@ -54,7 +54,7 @@ ${url ? `<meta property="og:url" content="${esc(url)}">\n` : ''}${image ? `<meta
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="alternate" type="application/rss+xml" title="${esc(site.name)}" href="/feed.xml">
 <link rel="preload" href="/fonts/geist-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
-<style>${css}</style>
+${type === 'article' ? '<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>\n' : ''}<style>${css}</style>
 <script type="speculationrules">${SPECULATION}</script>
 </head>
 <body>
@@ -81,12 +81,12 @@ export function home({ site, introHtml, portrait, projects, articles }) {
 <figure class="portrait"><img src="${esc(portrait.src)}" alt="${esc(portrait.alt)}"${portrait.size ? ` width="${portrait.size.width}" height="${portrait.size.height}"` : ''} fetchpriority="high"></figure>
 </section>
 <section class="section" aria-labelledby="projects-title">
-<div class="section-head reveal"><h2 id="projects-title">Latest projects</h2><a class="more" href="/projects/">All projects ${glyph('→')}</a></div>
+<div class="section-head"><h2 id="projects-title">Latest projects</h2><a class="more" href="/projects/">All projects ${glyph('→')}</a></div>
 ${tiles(projects, 3)}
 ${viewer({ site, projects, base: '/', baseTitle: docTitle(site) })}
 </section>
 <section class="section" aria-labelledby="articles-title">
-<div class="section-head reveal"><h2 id="articles-title">Articles</h2><a class="more" href="/articles/">All articles ${glyph('→')}</a></div>
+<div class="section-head"><h2 id="articles-title">Articles</h2><a class="more" href="/articles/">All articles ${glyph('→')}</a></div>
 ${cards(articles)}
 </section>`
 }
@@ -98,7 +98,7 @@ const tiles = (projects, level, eager = 0) =>
     : '<p class="empty">Coming soon.</p>'
 
 const tile = (w, level, eager) =>
-  `<li class="tile reveal"><a href="${esc(w.url)}" aria-haspopup="dialog"><div class="tile-img"><img src="${esc(w.cover.src)}" alt=""${dims(w.cover.size)}${eager ? '' : ' loading="lazy"'} decoding="async"></div><div class="tile-cap"><h${level} class="tile-title">${esc(w.title)}</h${level}><span>${year(w.date)}</span></div></a></li>`
+  `<li class="tile"><a href="${esc(w.url)}" aria-haspopup="dialog"><div class="tile-img"${w.crop ? ` style="--crop:${esc(w.crop)}"` : ''}><img src="${esc(w.cover.src)}" alt=""${dims(w.cover.size)}${eager ? '' : ' loading="lazy"'} decoding="async"></div><div class="tile-cap"><h${level} class="tile-title">${esc(w.title)}</h${level}>${w.description ? `<p class="tile-desc">${esc(w.description)}</p>` : ''}</div></a></li>`
 
 const icon = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`
 
@@ -117,13 +117,13 @@ ${projects.map((w) => projectDetail(w, site, w.slug === open)).join('\n')}
 
 function projectDetail(w, site, open) {
   const tech = w.tech.join(', ')
-  const links = [w.link && `<a href="${esc(w.link)}">Live demo ${glyph('↗')}</a>`, w.repo && `<a href="${esc(w.repo)}">Source ${glyph('↗')}</a>`].filter(Boolean)
+  const links = [w.link && `<a href="${esc(w.link)}">Website ${glyph('↗')}</a>`, w.repo && `<a href="${esc(w.repo)}">Source ${glyph('↗')}</a>`].filter(Boolean)
   return `<article class="project" id="${esc(w.slug)}" aria-labelledby="${esc(w.slug)}-title" data-url="${esc(w.url)}" data-title="${esc(docTitle(site, w.title))}"${open ? '' : ' hidden'}>
 <h2 class="project-title" id="${esc(w.slug)}-title">${esc(w.title)}</h2>
 <div class="project-inner">
 <div class="project-text prose">
 ${w.html}${tech ? `<p class="project-tech"><strong>Technologies</strong>: ${esc(tech)}</p>\n` : ''}${links.length ? `<p class="project-links">${links.join(' ')}</p>\n` : ''}</div>
-${w.media.length ? `<div class="project-media">\n${w.media.join('\n')}\n</div>\n` : ''}</div>
+${w.media.length ? `<div class="project-media${w.stack === 'reverse' ? ' reverse' : ''}">\n${w.media.join('\n')}\n</div>\n` : ''}</div>
 </article>`
 }
 
@@ -136,7 +136,7 @@ const card = (a) => {
   const img = a.cover
     ? `<div class="card-img"${name('f')}><img src="${esc(a.cover.src)}" alt=""${dims(a.cover.size)} loading="lazy" decoding="async"${name('c')}></div>`
     : ''
-  return `<li class="card reveal"><a href="${esc(a.url)}">${img}<time datetime="${a.date}">${a.date}</time><h3 class="card-title" style="view-transition-name:${vtName(a)}">${esc(a.title)}</h3>${a.description ? `<p class="card-desc">${esc(a.description)}</p>` : ''}</a></li>`
+  return `<li class="card"><a href="${esc(a.url)}">${img}<time datetime="${a.date}">${a.date}</time><h3 class="card-title">${esc(a.title)}</h3>${a.description ? `<p class="card-desc">${esc(a.description)}</p>` : ''}</a></li>`
 }
 
 export function projectsPage({ site, projects, lede, open }) {
@@ -156,7 +156,7 @@ ${lede ? `<p>${lede}</p>` : ''}
 </section>
 ${
   articles.length
-    ? [...years].map(([y, list]) => `<section class="year" aria-label="${y}">\n<h2 class="reveal">${y}</h2>\n${cards(list)}\n</section>`).join('\n')
+    ? [...years].map(([y, list]) => `<section class="year" aria-label="${y}">\n<h2>${y}</h2>\n${cards(list)}\n</section>`).join('\n')
     : '<p class="empty">Coming soon.</p>'
 }`
 }
@@ -167,7 +167,7 @@ export function articlePage({ a, newer, older }) {
   return `<article class="article">
 <header class="article-head">
 <a class="back" href="/articles/">${glyph('←')} Articles</a>
-<h1 style="view-transition-name:${vtName(a)}">${esc(a.title)}</h1>
+<h1>${esc(a.title)}</h1>
 <p class="article-meta"><time datetime="${a.date}">${longDate(a.date)}</time> · ${a.minutes} min read</p>
 </header>
 ${a.cover?.own ? `<figure class="article-cover" style="view-transition-name:${vtName(a, 'f')}"><img src="${esc(a.cover.src)}" alt=""${dims(a.cover.size)} fetchpriority="high" style="view-transition-name:${vtName(a, 'c')}"></figure>\n` : ''}

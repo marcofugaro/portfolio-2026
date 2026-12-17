@@ -22,7 +22,7 @@ if (existsSync(file)) {
   process.exit(1)
 }
 
-// Local date, as YYYY-MM-DD; projects show only the year, so they get YYYY-MM.
+// Local date, as YYYY-MM-DD; projects get YYYY-MM.
 const date = new Date().toLocaleDateString('sv').slice(0, kind === 'project' ? 7 : 10)
 // The front matter parser strips the outer quotes and keeps the rest as written.
 const quoted = title.includes('"') && !title.includes("'") ? `'${title}'` : `"${title}"`

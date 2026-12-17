@@ -9,12 +9,22 @@ if (viewer) {
   // The project shown, or being shown
   let current = null
 
-  const onScreen = new IntersectionObserver((entries) => {
-    for (const { target, isIntersecting } of entries) {
-      if (isIntersecting) target.play().catch(() => {})
-      else target.pause()
-    }
+  // A video loads and plays once half of it is on screen, and pauses once it's off: one peeking in loads nothing
+  const onScreen = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting, intersectionRatio } of entries) {
+        if (intersectionRatio >= 0.5) target.play().catch(() => {})
+        else if (!isIntersecting) target.pause()
+      }
+    },
+    { threshold: [0, 0.5] },
+  )
+
+  // Each project's text height, for where it sticks (see .project-text)
+  const heights = new ResizeObserver((entries) => {
+    for (const { target, borderBoxSize } of entries) target.style.setProperty('--h', `${borderBoxSize[0].blockSize}px`)
   })
+  for (const text of viewer.querySelectorAll('.project-text')) heights.observe(text)
 
   const tileOf = (project) => document.querySelector(`.tile a[href="${project.dataset.url}"] img`)
   // The project at a path: /projects/x/, /projects/x or /projects/x/index.html
@@ -66,9 +76,11 @@ if (viewer) {
     const ratio = el.naturalWidth / el.naturalHeight || f.width / f.height
     const w = Math.max(f.width, f.height * ratio)
     const h = w / ratio
+    // Where the crop sits, from the project's crop (object-position, in percent)
+    const [x, y] = getComputedStyle(el).objectPosition.split(' ').map((v) => (v.endsWith('%') ? parseFloat(v) / 100 : 0.5))
     // The hover zoom holds still
     el.style.scale = getComputedStyle(el).scale
-    Object.assign(el.style, { width: `${w}px`, height: `${h}px`, maxWidth: 'none', margin: `${(f.height - h) / 2}px ${(f.width - w) / 2}px` })
+    Object.assign(el.style, { width: `${w}px`, height: `${h}px`, maxWidth: 'none', margin: `${(f.height - h) * y}px 0 0 ${(f.width - w) * x}px` })
     const r = el.getBoundingClientRect()
     const k = r.width / w
     return `inset(${(f.top - r.top) / k}px ${(r.right - f.right) / k}px ${(r.bottom - f.bottom) / k}px ${(f.left - r.left) / k}px)`
@@ -95,7 +107,9 @@ if (viewer) {
       if (target) {
         root.style.setProperty('--cover-crop-to', uncrop(target))
         target.style.viewTransitionName = 'cover'
-        if (target.decode) await Promise.race([target.decode().catch(() => {}), wait(300)])
+        // The morph lands on the picture, not an empty box: a video's is its poster, the tile's own picture
+        const picture = target.decode ? target : target.poster && Object.assign(new Image(), { src: target.poster })
+        if (picture) await Promise.race([picture.decode().catch(() => {}), wait(300)])
       }
     })
     const done = (tidy = () => {
@@ -129,8 +143,7 @@ if (viewer) {
     const cover = coverOf(project)
     transition(update, visible(cover) && cover, () => {
       const tile = tileOf(project)
-      // All of it, so its reveal has finished
-      tile?.closest('.tile').scrollIntoView({ block: 'nearest' })
+      tile?.scrollIntoView({ block: 'nearest' })
       return tile
     })
   }

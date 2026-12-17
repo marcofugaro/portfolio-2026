@@ -8,10 +8,15 @@
   "scripts": {
     "dev": "node --watch-path=content --watch-path=src --watch-path=public --watch-path=scripts --watch-path=site.config.js scripts/build.js --dev & serve dist --listen tcp://127.0.0.1:5179 --no-port-switching --no-clipboard",
     "build": "node scripts/build.js",
-    "new": "node scripts/new.js"
+    "new": "node scripts/new.js",
+    "og": "node scripts/og.js"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "marked": "18.3.0",
-    "serve": "14.2.8"
+    "puppeteer": "25.18.1",
+    "serve": "14.2.8",
+    "three": "0.187.0",
+    "three-mesh-bvh": "0.9.18"
   }
 }

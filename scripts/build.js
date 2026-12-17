@@ -2,6 +2,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { gzipSync } from 'node:zlib'
+import { build as bundle } from 'esbuild'
 import { imageSize } from './lib/images.js'
 import { parseFrontmatter, renderInline, renderMarkdown } from './lib/markdown.js'
 import * as t from './lib/templates.js'
@@ -18,6 +19,7 @@ const drafts = dev || args.has('--drafts')
 const { default: site } = await import(`../site.config.js?${Date.now()}`)
 
 const VIDEO = /\.(mp4|webm|mov)$/i
+const DEMO = /\.js$/i
 const POSTER_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.avif']
 const SKIP = /^(index\.md|\..*)$/
 const problems = []
@@ -27,6 +29,7 @@ cpSync(pub, out, { recursive: true, dereference: true, filter: (src) => !basenam
 
 const css = minifyCss(readFileSync(join(root, 'src/styles.css'), 'utf8'))
 const js = minifyJs(readFileSync(join(root, 'src/main.js'), 'utf8'))
+const demoJs = minifyJs(readFileSync(join(root, 'src/demos.js'), 'utf8'))
 
 // Content: one folder per entry, its index.md plus the files it uses, served next to its URL.
 function load(kind) {
@@ -50,7 +53,7 @@ function load(kind) {
     .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
 }
 
-// Articles need the day, for their page and the feed; projects show the year.
+// Articles need the day, for their page and the feed; projects only sort by date.
 function validDate(d, full) {
   const day = `${d}-01-01`.slice(0, 10)
   const t = new Date(`${day}T00:00:00Z`)
@@ -94,14 +97,32 @@ function posterOf(file) {
 
 const dims = (size) => (size ? ` width="${size.width}" height="${size.height}"` : '')
 
-// An image or a video; a video's poster is the image with its name next to it. In projects, videos play when their
-// project opens, so their posters wait for it too (data-poster). Images and posters are listed in `stills`.
-function media({ project = false, stills = [] } = {}) {
+// An image, a video or, in articles, a demo; a video's or a demo's poster is the image with its name next to it. In
+// projects, videos play when their project opens, so their posters wait for it too (data-poster). Images and posters
+// are listed in `stills`, and demos' files in `demos`.
+function media({ project = false, stills = [], demos = null } = {}) {
   let index = 0
   return (url, alt, title, block) => {
     const file = fileOf(url)
     const path = url.split(/[?#]/)[0]
     let tag, size
+    if (DEMO.test(path)) {
+      if (!demos || !block) {
+        problems.push(`${url}: a demo goes on a line of its own, in an article`)
+        return ''
+      }
+      if (file && existsSync(file)) {
+        if (file.startsWith(join(root, 'content', 'articles') + sep)) demos.add(file)
+        else problems.push(`${url}: a demo lives in an article's folder`)
+      }
+      const name = file && posterOf(file)
+      const poster = name ? path.replace(/[^/]*$/, encodeURIComponent(name)) : null
+      size = name ? imageSize(join(dirname(file), name)) : null
+      if (poster) stills.push({ src: poster, size })
+      const img = poster ? `<img src="${esc(poster)}" alt=""${dims(size)} loading="lazy" decoding="async">` : ''
+      const style = size ? ` style="--ar:${+(size.width / size.height).toFixed(3)}"` : ''
+      return `<figure class="m demo"${style}><div class="demo-stage" data-demo="${esc(url)}"${alt ? ` data-alt="${esc(alt)}"` : ''}>${img}</div>${title ? `<figcaption>${esc(title)}</figcaption>` : ''}</figure>`
+    }
     if (VIDEO.test(path)) {
       const name = file && posterOf(file)
       const poster = name ? path.replace(/[^/]*$/, encodeURIComponent(name)) : null
@@ -129,14 +150,40 @@ const coverOf = (entry, stills) => {
   return src ? { src, size: fileOf(src) && imageSize(fileOf(src)), own: true } : stills[0]
 }
 
+const demos = new Set()
 const articles = load('articles').map((a) => {
   const stills = []
-  const html = renderMarkdown(a.body, { resolve: resolver(a), media: media({ stills }), ids: new Set(['main']) })
+  const own = new Set()
+  const html = renderMarkdown(a.body, { resolve: resolver(a), media: media({ stills, demos: own }), ids: new Set(['main']) })
+  for (const file of own) demos.add(file)
   const words = a.body.replace(/^(`{3,}|~{3,})[^]*?^\1/gm, ' ').split(/\s+/).filter(Boolean).length
   copyAssets(a)
   // Its card shows its cover, or its first image; its page shows a cover named in the front matter.
-  return { ...a, html, cover: coverOf(a, stills), minutes: Math.max(1, Math.round(words / 220)) }
+  return { ...a, html, cover: coverOf(a, stills), minutes: Math.max(1, Math.round(words / 220)), demos: own.size > 0 }
 })
+
+// Each demo bundled over its source, with the parts of three.js it uses; demos share what they have in common as chunks.
+if (demos.size) {
+  try {
+    await bundle({
+      entryPoints: [...demos],
+      outbase: join(root, 'content'),
+      outdir: out,
+      bundle: true,
+      splitting: true,
+      format: 'esm',
+      minify: true,
+      chunkNames: 'demos/[name]-[hash]',
+      sourcemap: dev ? 'linked' : false,
+      loader: { '.glsl': 'text', '.vert': 'text', '.frag': 'text', '.wgsl': 'text' },
+      logLevel: 'silent',
+    })
+  } catch (e) {
+    for (const m of e.errors ?? [e]) {
+      problems.push(`demo: ${m.location ? `${relative(root, m.location.file)}:${m.location.line}: ` : ''}${m.text ?? m.message}`)
+    }
+  }
+}
 
 // Ids the templates use; all projects share a page, so their heading ids are kept apart too.
 const loadedProjects = load('projects')
@@ -159,8 +206,13 @@ for (const e of [...projects, ...articles]) {
 
 // Pages
 const ogImage = existsSync(join(pub, 'og.png')) ? { src: '/og.png', size: imageSize(join(pub, 'og.png')), alt: t.docTitle(site) } : null
-// A page's share image: its cover where share cards take the format, the site's otherwise.
-const shareImage = (cover) => (/\.(jpe?g|png)$/i.test(cover?.src ?? '') ? cover : ogImage)
+// A page's share image: an og.jpg or og.png in its folder, else its cover where share cards take the format, else the
+// site's.
+const shareImage = (entry) => {
+  const name = ['og.jpg', 'og.png'].find((n) => existsSync(join(entry.folder, n)))
+  if (name) return { src: entry.url + name, size: imageSize(join(entry.folder, name)) }
+  return /\.(jpe?g|png)$/i.test(entry.cover?.src ?? '') ? entry.cover : ogImage
+}
 const author = { '@type': 'Person', name: site.name, url: `${site.url}/` }
 const abs = (src) => src && site.url + src
 const pages = []
@@ -191,7 +243,7 @@ for (const w of projects) {
   page(w.url, {
     title: w.title,
     description,
-    image: shareImage(w.cover),
+    image: shareImage(w),
     schema: { '@type': 'CreativeWork', name: w.title, description, url: site.url + w.url, dateCreated: w.date, author, image: abs(w.cover.src) || undefined },
     js,
     body: t.projectsPage({ site, projects, lede: site.projectsLede, open: w.slug }),
@@ -207,7 +259,7 @@ articles.forEach((a, i) => {
     title: a.title,
     description: a.description || site.description,
     type: 'article',
-    image: shareImage(a.cover),
+    image: shareImage(a),
     published: a.date,
     schema: {
       '@type': 'BlogPosting',
@@ -219,6 +271,7 @@ articles.forEach((a, i) => {
       image: abs(a.cover?.src) || undefined,
       author,
     },
+    js: a.demos ? demoJs : undefined,
     body: t.articlePage({ a, newer: articles[i - 1], older: articles[i + 1] }),
   })
 })
@@ -233,7 +286,7 @@ writeFileSync(join(out, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${site
 const files = new Set(readdirSync(out, { recursive: true }).map((f) => `/${f.split(sep).join('/')}`))
 const broken = new Map()
 for (const p of pages) {
-  for (const [, url] of p.html.matchAll(/\s(?:href|src|poster|data-poster)="(\/(?!\/)[^"?#]*)/g)) {
+  for (const [, url] of p.html.matchAll(/\s(?:href|src|poster|data-poster|data-demo)="(\/(?!\/)[^"?#]*)/g)) {
     let path
     try {
       path = decodeURIComponent(url.replace(/&(amp|#39);/g, (e) => (e === '&amp;' ? '&' : "'")))
