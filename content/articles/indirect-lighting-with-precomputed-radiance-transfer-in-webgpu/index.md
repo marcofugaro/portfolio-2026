@@ -1,7 +1,7 @@
 ---
 title: Indirect lighting with Precomputed Radiance Transfer in WebGPU
 date: 2026-12-22
-description: How a WebGPU shooter in three.js gets indirect light that follows moving lights, by baking how light travels between surfaces instead of the light itself, and how that compares with three's LightProbeGrid and voxel GI.
+description: How a WebGPU shooter in three.js gets indirect light that follows moving lights, by baking how light travels between surfaces instead of the light itself, and a breakdown of the GPU frame.
 cover: cover.webp
 draft: true
 ---
