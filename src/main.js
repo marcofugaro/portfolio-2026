@@ -20,6 +20,22 @@ if (viewer) {
     { threshold: [0, 0.5] },
   )
 
+  const loadPoster = (video) => {
+    if (video.dataset.poster) video.poster = video.dataset.poster
+    video.removeAttribute('data-poster')
+  }
+  // A poster has no lazy loading of its own: each loads as its video comes near the screen
+  const near = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue
+        near.unobserve(target)
+        loadPoster(target)
+      }
+    },
+    { rootMargin: '100% 0px', scrollMargin: '100% 0px' }, // the viewer scrolls, not the page
+  )
+
   // Each project's text height, for where it sticks (see .project-text)
   const heights = new ResizeObserver((entries) => {
     for (const { target, borderBoxSize } of entries) target.style.setProperty('--h', `${borderBoxSize[0].blockSize}px`)
@@ -44,8 +60,9 @@ if (viewer) {
     const cover = coverOf(project)
     if (cover?.tagName === 'IMG') cover.loading = 'eager'
     for (const video of project.querySelectorAll('video')) {
-      if (video.dataset.poster) video.poster = video.dataset.poster
-      video.removeAttribute('data-poster')
+      // The cover's poster loads now, for the morph; the others as they come near the screen
+      if (video === cover) loadPoster(video)
+      else if (video.dataset.poster) near.observe(video)
       if (reduced.matches) video.controls = true
       else onScreen.observe(video)
     }
@@ -62,6 +79,7 @@ if (viewer) {
     project.hidden = true
     for (const video of project.querySelectorAll('video')) {
       onScreen.unobserve(video)
+      near.unobserve(video)
       video.pause()
     }
   }

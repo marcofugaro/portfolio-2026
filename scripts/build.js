@@ -99,9 +99,9 @@ function posterOf(file, suffix = '') {
 
 const dims = (size) => (size ? ` width="${size.width}" height="${size.height}"` : '')
 
-// An image, a video or, in articles, a demo; a video's or a demo's poster is the image with its name next to it. In
-// projects, videos play when their project opens, so their posters wait for it too (data-poster); in articles, once on
-// screen. Images and posters are listed in `stills`, and demos' files in `demos`.
+// An image, a video or, in articles, a demo; a video's or a demo's poster is the image with its name next to it.
+// A video's loads as it comes near the screen (data-poster), from src/main.js in projects and src/videos.js in articles.
+// Images and posters are listed in `stills`, and demos' files in `demos`.
 function media({ project = false, stills = [], demos = null } = {}) {
   let index = 0
   return (url, alt, title, block, large) => {
@@ -138,7 +138,7 @@ function media({ project = false, stills = [], demos = null } = {}) {
       size = name ? imageSize(join(dirname(file), name)) : null
       if (poster) stills.push({ src: poster, size })
       const type = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[extname(path).slice(1).toLowerCase()]
-      const posterAttr = poster ? (project ? ` data-poster="${esc(poster)}"` : ` poster="${esc(poster)}"`) : ''
+      const posterAttr = poster ? ` data-poster="${esc(poster)}"` : ''
       tag = `<video${dims(size)} muted loop playsinline preload="none"${posterAttr}${alt ? ` aria-label="${esc(alt)}"` : ''}><source src="${esc(url)}"${type ? ` type="${type}"` : ''}></video>`
     } else {
       size = file && imageSize(file)

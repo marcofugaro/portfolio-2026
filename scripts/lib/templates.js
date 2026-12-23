@@ -78,7 +78,7 @@ ${js ? `<script type="module">${js}</script>\n` : ''}</body>
 export function home({ site, introHtml, portrait, projects, articles }) {
   return `<section class="hero">
 <h1 class="intro">${introHtml}</h1>
-<figure class="portrait"><img src="${esc(portrait.src)}" alt="${esc(portrait.alt)}"${portrait.size ? ` width="${portrait.size.width}" height="${portrait.size.height}"` : ''} fetchpriority="high"></figure>
+<figure class="portrait"><img src="${esc(portrait.src)}" alt="${esc(portrait.alt)}"${portrait.size ? ` width="${portrait.size.width}" height="${portrait.size.height}"` : ''} loading="lazy" decoding="async"></figure>
 </section>
 <section class="section" aria-labelledby="projects-title">
 <div class="section-head"><h2 id="projects-title">Latest projects</h2><a class="more" href="/projects/">All projects ${glyph('→')}</a></div>
@@ -92,13 +92,13 @@ ${cards(articles)}
 }
 
 // Projects show as covers; each opens its project in the viewer. Titles are headings one level below the one above.
-const tiles = (projects, level, eager = 0) =>
+const tiles = (projects, level) =>
   projects.length
-    ? `<ul class="tiles">\n${projects.map((w, i) => tile(w, level, i < eager)).join('\n')}\n</ul>`
+    ? `<ul class="tiles">\n${projects.map((w) => tile(w, level)).join('\n')}\n</ul>`
     : '<p class="empty">Coming soon.</p>'
 
-const tile = (w, level, eager) =>
-  `<li class="tile"><a href="${esc(w.url)}" aria-haspopup="dialog"><div class="tile-img"${w.crop ? ` style="--crop:${esc(w.crop)}"` : ''}><img src="${esc(w.cover.src)}" alt=""${dims(w.cover.size)}${eager ? '' : ' loading="lazy"'} decoding="async"></div><div class="tile-cap"><h${level} class="tile-title">${esc(w.title)}</h${level}>${w.description ? `<p class="tile-desc">${esc(w.description)}</p>` : ''}</div></a></li>`
+const tile = (w, level) =>
+  `<li class="tile"><a href="${esc(w.url)}" aria-haspopup="dialog"><div class="tile-img"${w.crop ? ` style="--crop:${esc(w.crop)}"` : ''}><img src="${esc(w.cover.src)}" alt=""${dims(w.cover.size)} loading="lazy" decoding="async"></div><div class="tile-cap"><h${level} class="tile-title">${esc(w.title)}</h${level}>${w.description ? `<p class="tile-desc">${esc(w.description)}</p>` : ''}</div></a></li>`
 
 const icon = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`
 
@@ -144,7 +144,7 @@ export function projectsPage({ site, projects, lede, open }) {
 <h1>Projects</h1>
 ${lede ? `<p>${lede}</p>` : ''}
 </section>
-${tiles(projects, 2, 2)}
+${tiles(projects, 2)}
 ${viewer({ site, projects, base: '/projects/', baseTitle: docTitle(site, 'Projects'), open })}`
 }
 
@@ -170,7 +170,7 @@ export function articlePage({ a, newer, older }) {
 <h1>${esc(a.title)}</h1>
 <p class="article-meta"><time datetime="${a.date}">${longDate(a.date)}</time> · ${a.minutes} min read</p>
 </header>
-${a.cover?.own ? `<figure class="article-cover" style="view-transition-name:${vtName(a, 'f')}"><img src="${esc(a.cover.src)}" alt=""${dims(a.cover.size)} fetchpriority="high" style="view-transition-name:${vtName(a, 'c')}"></figure>\n` : ''}
+${a.cover?.own ? `<figure class="article-cover" style="view-transition-name:${vtName(a, 'f')}"><img src="${esc(a.cover.src)}" alt=""${dims(a.cover.size)} loading="lazy" decoding="async" style="view-transition-name:${vtName(a, 'c')}"></figure>\n` : ''}
 <div class="prose">
 ${a.html}</div>
 </article>
