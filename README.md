@@ -38,6 +38,7 @@ it runs wider than the text.
 - A video's poster is the image with the same name: `sofa.mp4` → `sofa.webp` (or `.jpg`, `.png`, `.avif`).
   Videos play muted and looped while on screen, without controls.
 - Videos: H.264 `.mp4`, 1280 wide. Images: `.webp` or `.jpg`, 1600 wide.
+- In an article, an image linked to a larger one opens it on a click: `[![Alt text](sofa.webp)](sofa.large.webp)`.
 - Link previews use `og.jpg` or `og.png` in the folder, else a `.jpg`/`.png` cover, else `public/og.png`, at
   1200 × 630. `npm run og -- <folder> --focus=30%` remakes one and moves the cover's crop.
 - Name files with letters, digits, `-` and `_`; wrap names with spaces in `<…>`.
@@ -84,6 +85,8 @@ export default async function ({ canvas }) {
   `.vert`, `.frag`, `.wgsl`).
 - Before returning, it compiles every scene it draws with `await renderer.compileAsync(scene, camera)`, so no frame
   stalls on a shader. A `WebGPURenderer` needs `await renderer.init()` first.
+- With `WebGPURenderer`, it draws its scene through `upscaled()` from `src/articles/upscaled.js`: at a pixel ratio of 1,
+  which TAAU upscales to 1.5 on retina screens. TAAU needs a few frames, so its hooks include `settle: SETTLE`.
 - It loads its files with `new URL('model.glb', import.meta.url)`.
 - Orbit controls need `enableZoom = false`, so the wheel scrolls the page.
 - An image named like the demo (`demo.js` → `demo.webp`) shows until it starts and sets its shape; the default is 16:9.

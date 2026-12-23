@@ -31,6 +31,7 @@ const css = minifyCss(readFileSync(join(root, 'src/styles.css'), 'utf8'))
 const js = minifyJs(readFileSync(join(root, 'src/main.js'), 'utf8'))
 const demoJs = minifyJs(readFileSync(join(root, 'src/demos.js'), 'utf8'))
 const videoJs = minifyJs(readFileSync(join(root, 'src/videos.js'), 'utf8'))
+const enlargeJs = minifyJs(readFileSync(join(root, 'src/enlarge.js'), 'utf8'))
 
 // Content: one folder per entry, its index.md plus the files it uses, served next to its URL.
 function load(kind) {
@@ -103,7 +104,7 @@ const dims = (size) => (size ? ` width="${size.width}" height="${size.height}"` 
 // screen. Images and posters are listed in `stills`, and demos' files in `demos`.
 function media({ project = false, stills = [], demos = null } = {}) {
   let index = 0
-  return (url, alt, title, block) => {
+  return (url, alt, title, block, large) => {
     const file = fileOf(url)
     const path = url.split(/[?#]/)[0]
     let tag, size
@@ -143,6 +144,7 @@ function media({ project = false, stills = [], demos = null } = {}) {
       size = file && imageSize(file)
       stills.push({ src: url, size })
       tag = `<img src="${esc(url)}" alt="${esc(alt)}"${dims(size)} loading="lazy" decoding="async">`
+      if (large) tag = `<a class="enlarge" href="${esc(large)}" aria-haspopup="dialog">${tag}</a>`
     }
     if (!block) return tag
     const style = project ? ` style="--i:${index++}${size ? `;--ar:${+(size.width / size.height).toFixed(3)}` : ''}"` : ''
@@ -169,6 +171,23 @@ const articles = load('articles').map((a) => {
   return { ...a, html, cover: coverOf(a, stills), minutes: Math.max(1, Math.round(words / 220)), demos: own.size > 0 }
 })
 
+// The TAAU of three-advanced-techniques 0.3.0 imports computeHaltonOffsets() from three, which r188 no longer exports.
+// Delete this once a release does without it.
+const haltonOffsets = {
+  name: 'halton-offsets',
+  setup({ onLoad }) {
+    onLoad({ filter: /[\\/]tsl[\\/]utils[\\/]TAAUtils\.js$/ }, ({ path }) => ({
+      contents: `${readFileSync(path, 'utf8')}
+const halton = (i, base) => {
+  let [fraction, sum] = [1, 0]
+  for (; i > 0; i = Math.floor(i / base)) sum += (fraction /= base) * (i % base)
+  return sum
+}
+export const computeHaltonOffsets = (length) => Array.from({ length }, (_, i) => [halton(i + 1, 2), halton(i + 1, 3)])`,
+    }))
+  },
+}
+
 // Each demo bundled over its source, with the parts of three.js it uses; demos share what they have in common as chunks.
 if (demos.size) {
   try {
@@ -184,6 +203,7 @@ if (demos.size) {
       sourcemap: dev ? 'linked' : false,
       loader: { '.glsl': 'text', '.vert': 'text', '.frag': 'text', '.wgsl': 'text' },
       logLevel: 'silent',
+      plugins: [haltonOffsets],
     })
   } catch (e) {
     for (const m of e.errors ?? [e]) {
@@ -278,7 +298,7 @@ articles.forEach((a, i) => {
       image: abs(a.cover?.src) || undefined,
       author,
     },
-    js: [a.demos && demoJs, a.html.includes('<video') && videoJs].filter(Boolean).join('\n') || undefined,
+    js: [a.demos && demoJs, a.html.includes('<video') && videoJs, a.html.includes('class="enlarge"') && enlargeJs].filter(Boolean).join('\n') || undefined,
     body: t.articlePage({ a, newer: articles[i - 1], older: articles[i + 1] }),
   })
 })

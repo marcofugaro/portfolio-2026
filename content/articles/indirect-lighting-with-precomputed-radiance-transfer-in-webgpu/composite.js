@@ -1,5 +1,6 @@
 // The recorded frame before and after its composite pass, split by a line that the reader drags.
 import { divider, follow } from '../../../src/articles/precomputed-lighting/common.js'
+import { outputRatio } from '../../../src/articles/upscaled.js'
 
 const load = async (name) => {
   const image = new Image()
@@ -28,9 +29,9 @@ export default async function ({ canvas, stage }) {
   move(0.5)
 
   return {
-    resize(width, height, ratio) {
-      canvas.width = Math.round(width * ratio)
-      canvas.height = Math.round(height * ratio)
+    resize(width, height, pixelRatio) {
+      canvas.width = Math.round(width * outputRatio(pixelRatio))
+      canvas.height = Math.round(height * outputRatio(pixelRatio))
     },
     frame() {
       const { width, height } = canvas

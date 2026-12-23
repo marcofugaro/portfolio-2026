@@ -1,12 +1,13 @@
 // Two rooms of the ship, lit only by the sun through a window. One line divides the picture: right of it the bounced
 // light comes from the precomputed transfer, left of it from three's LightProbeGrid or voxel GI. The sun is the same.
 import * as THREE from 'three/webgpu'
-import { Fn, If, output, pass, screenUV, uniform, vec3, vec4 } from 'three/tsl'
+import { Fn, If, output, screenUV, uniform, vec3, vec4 } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { DECK, createRenderer, divider, follow, panel } from '../../../src/articles/precomputed-lighting/common.js'
 import { SunProbes } from '../../../src/articles/precomputed-lighting/gi-probes.js'
 import { loadSet } from '../../../src/articles/precomputed-lighting/gi-set.js'
 import { SunVoxels } from '../../../src/articles/precomputed-lighting/gi-voxels.js'
+import { SETTLE, upscaled } from '../../../src/articles/upscaled.js'
 
 const ROOMS = new URL('rooms.glb', import.meta.url)
 const TRANSFER = new URL('rooms.transfer', import.meta.url)
@@ -59,12 +60,12 @@ export default async function ({ canvas, stage }) {
   })()
   for (const mesh of set.lit) mesh.material.lightMapNode = bounced
 
-  // Sunlit edges are far brighter than the screen: squeezed into 0 to 1 while multisampled, so they come out smooth
+  // Sunlit edges are far brighter than the screen: squeezed into 0 to 1 while TAAU blends them, so they come out smooth
   const squeezed = vec4(output.rgb.div(output.r.max(output.g).max(output.b).add(1)), output.a)
   for (const { material } of [...set.lit, set.sky]) material.outputNode = squeezed
-  const picture = pass(scene, camera, { samples: 4 })
+  const picture = upscaled(scene, camera)
   const image = Fn(() => {
-    const c = picture.rgb.toVar()
+    const c = picture.color.rgb.toVar()
     return vec4(c.div(c.r.max(c.g).max(c.b).oneMinus().max(0.01)), 1)
   })()
   const pipeline = new THREE.RenderPipeline(renderer)
@@ -127,7 +128,7 @@ export default async function ({ canvas, stage }) {
     for (const way in draw) {
       split.value = way === 'transfer' ? 0 : 1
       traced.value = way === 'voxels' ? 1 : 0
-      draw[way] = await best(4, () => picture.updateBefore({ renderer }))
+      draw[way] = await best(4, () => picture.drawn.updateBefore({ renderer }))
     }
     traced.value = 0
     // Slower devices spread a fill over more frames
@@ -137,8 +138,7 @@ export default async function ({ canvas, stage }) {
 
   function size(width, height, pixelRatio) {
     const narrow = width < 560
-    renderer.setPixelRatio(pixelRatio)
-    renderer.setSize(width, height, false)
+    picture.resize(renderer, width, height, pixelRatio)
     camera.aspect = width / height
     camera.fov = narrow ? 72 : 60
     camera.updateProjectionMatrix()
@@ -188,7 +188,7 @@ export default async function ({ canvas, stage }) {
   const cull = (on) => scene.traverse((mesh) => (mesh.frustumCulled = on && mesh !== set.sky))
   cull(false) // what's behind the camera too
   await picture.compileAsync(renderer)
-  size(stage.clientWidth || 640, stage.clientHeight || 360, Math.min(devicePixelRatio, 2))
+  size(stage.clientWidth || 640, stage.clientHeight || 360, devicePixelRatio)
   await time()
   probes.update(renderer)
   voxels.update(renderer)
@@ -208,6 +208,7 @@ export default async function ({ canvas, stage }) {
   )
 
   return {
+    settle: SETTLE,
     resize: size,
     frame(time, delta) {
       moveSun(delta)

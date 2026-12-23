@@ -2,6 +2,7 @@
 // it's on it. With reduced motion it stands still, and redraws only while it's dragged or scrolled.
 // A demo module's default export gets { canvas, stage } and returns, or resolves to, its hooks:
 // resize(width, height, pixelRatio), and frame(time, delta) with the seconds it has run and since the last frame.
+// `settle`, 1 by default, is how many frames a still picture takes to come out finished.
 // It resolves only once every scene it draws is compiled with compileAsync, so no frame waits on a shader.
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -17,6 +18,7 @@ function demo(stage) {
   let visible = false
   const playing = !reduced
   let raf = 0
+  let left = 0 // frames to draw while paused
   let last = 0
   let time = 0
   let size = null
@@ -48,10 +50,11 @@ function demo(stage) {
       return fail(error)
     }
     if (poster) poster.hidden = true
-    if (playing) raf = requestAnimationFrame(tick)
+    if (playing || --left > 0) raf = requestAnimationFrame(tick)
   }
 
   const draw = () => {
+    left = hooks?.settle ?? 1
     if (!raf && hooks && visible) raf = requestAnimationFrame(tick)
   }
 

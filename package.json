@@ -17,6 +17,7 @@
     "puppeteer": "25.18.1",
     "serve": "14.2.8",
     "three": "0.188.0",
+    "three-advanced-techniques": "0.3.0",
     "three-mesh-bvh": "0.9.18"
   }
 }

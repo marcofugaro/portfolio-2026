@@ -2,12 +2,13 @@
 // is one lightmap, baked with every lamp on; right of it, one layer per circuit, added at the lamps' live levels. The
 // lamps' direct light is the same on both sides.
 import * as THREE from 'three/webgpu'
-import { Fn, If, attribute, ivec2, output, pass, screenCoordinate, screenUV, textureLoad, uniform, vec3, vec4 } from 'three/tsl'
+import { Fn, If, attribute, ivec2, output, screenCoordinate, screenUV, textureLoad, uniform, vec3, vec4 } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { DECK, createRenderer, divider, follow, panel } from '../../../src/articles/precomputed-lighting/common.js'
 import { LAMPS, PENUMBRA } from '../../../src/articles/precomputed-lighting/deck-lamps.js'
 import { loadRooms } from '../../../src/articles/precomputed-lighting/gi-set.js'
 import { PrecomputedRadiosityV2 } from '../../../src/articles/precomputed-lighting/lib/PrecomputedRadiosityV2.js'
+import { SETTLE, upscaled } from '../../../src/articles/upscaled.js'
 
 const ROOMS = new URL('rooms.glb', import.meta.url)
 const LAYERS = new URL('rooms.layers', import.meta.url)
@@ -142,12 +143,12 @@ export default async function ({ canvas, stage }) {
   })()
   for (const mesh of rooms.lit) mesh.material.lightMapNode = bounced
 
-  // Lit edges are far brighter than the screen: squeezed into 0 to 1 while multisampled, so they come out smooth
+  // Lit edges are far brighter than the screen: squeezed into 0 to 1 while TAAU blends them, so they come out smooth
   const squeezed = vec4(output.rgb.div(output.r.max(output.g).max(output.b).add(1)), output.a)
   for (const { material } of [...rooms.lit, rooms.sky, ...lamps.map(({ lens }) => lens)]) material.outputNode = squeezed
-  const picture = pass(scene, camera, { samples: 4 })
+  const picture = upscaled(scene, camera)
   const image = Fn(() => {
-    const c = picture.rgb.toVar()
+    const c = picture.color.rgb.toVar()
     return vec4(c.div(c.r.max(c.g).max(c.b).oneMinus().max(0.01)), 1)
   })()
   const pipeline = new THREE.RenderPipeline(renderer)
@@ -233,10 +234,10 @@ export default async function ({ canvas, stage }) {
   report(`<table>${rows.map(([head, ...cells]) => `<tr><th>${head}</th>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</table>`)
 
   return {
+    settle: SETTLE,
     resize(width, height, pixelRatio) {
       const narrow = width < 560
-      renderer.setPixelRatio(pixelRatio)
-      renderer.setSize(width, height, false)
+      picture.resize(renderer, width, height, pixelRatio)
       camera.aspect = width / height
       camera.fov = narrow ? 72 : 60
       camera.updateProjectionMatrix()

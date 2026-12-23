@@ -28,7 +28,8 @@ export function parseFrontmatter(src) {
   return { data, body: src.slice(m[0].length) }
 }
 
-const ITEM = /\s*("(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^,]*)\s*(?:,|$)/g
+const IMAGE = /\.(jpe?g|png|webp|avif|gif|svg)$/i
+const ITEM =/\s*("(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^,]*)\s*(?:,|$)/g
 
 function scalar(v) {
   v = v.trim()
@@ -47,8 +48,8 @@ function scalar(v) {
 }
 
 /**
- * Markdown to HTML. `resolve` maps a URL as written to its served URL; `media(url, alt, title, block)` renders an
- * image or video, `block` when it stands alone in its paragraph. With `collect`, standalone media in top-level
+ * Markdown to HTML. `resolve` maps a URL as written to its served URL; `media(url, alt, title, block, large)` renders an
+ * image or video, `block` when it stands alone in its paragraph, `large` the image a click opens. With `collect`, standalone media in top-level
  * paragraphs go to that array instead of the output. `ids` holds the ids already taken on the page; heading ids are
  * added to it.
  */
@@ -81,7 +82,7 @@ export function renderMarkdown(src, { resolve = (u) => u, media, collect, ids = 
         return embed(this.parser, token, false)
       },
       paragraph(token) {
-        const items = token.tokens.filter((t) => t.type !== 'br' && !(t.type === 'text' && !t.raw.trim()))
+        const items = token.tokens.filter((t) => t.type !== 'br' && !(t.type === 'text' && !t.raw.trim())).map(linked)
         if (items.length && items.every((t) => t.type === 'image')) {
           const figures = items.map((t) => embed(this.parser, t, true))
           if (collect && top.has(token)) {
@@ -94,9 +95,12 @@ export function renderMarkdown(src, { resolve = (u) => u, media, collect, ids = 
       },
     },
   })
+  // An image linked to another, `[![Alt](x.jpg)](x.large.jpg)`, is a picture that opens the other
+  const linked = (t) =>
+    t.type === 'link' && t.tokens.length === 1 && t.tokens[0].type === 'image' && IMAGE.test(t.href) ? { ...t.tokens[0], large: t.href } : t
   // Alt text as plain text: `![A *bold* claim](x.jpg)` reads "A bold claim".
-  const embed = (parser, { href, title, text, tokens }, block) =>
-    media(resolve(href), tokens ? parser.parseInline(tokens, parser.textRenderer) : text, title, block)
+  const embed = (parser, { href, title, text, tokens, large }, block) =>
+    media(resolve(href), tokens ? parser.parseInline(tokens, parser.textRenderer) : text, title, block, large && resolve(large))
   const tokens = marked.lexer(src)
   top = new Set(tokens)
   return marked.parser(tokens)

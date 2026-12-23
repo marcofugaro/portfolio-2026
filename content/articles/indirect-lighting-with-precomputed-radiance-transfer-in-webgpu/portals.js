@@ -1,7 +1,7 @@
 // Portal culling on the ship: what the camera sees through the doorways is drawn, the rest is left out. The camera's
 // picture is the same either way, so beside it the meshes drawn for it show from above, cut below the ceilings.
 import * as THREE from 'three/webgpu'
-import { Fn, If, attribute, float, luminance, materialColor, materialEmissive, materialMetalness, materialRoughness, max, mix, output, pass, pmremTexture, positionViewDirection, positionWorld, reflect, normalView, cameraViewMatrix, interleavedGradientNoise, sRGBTransferEOTF, screenCoordinate, screenUV, smoothstep, texture, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { Fn, If, attribute, float, luminance, materialColor, materialEmissive, materialMetalness, materialRoughness, max, mix, output, pmremTexture, positionViewDirection, positionWorld, reflect, normalView, cameraViewMatrix, interleavedGradientNoise, sRGBTransferEOTF, screenCoordinate, screenUV, smoothstep, texture, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -9,6 +9,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { createRenderer, panel } from '../../../src/articles/precomputed-lighting/common.js'
 import { PortalCulling } from '../../../src/articles/precomputed-lighting/portal-culling.js'
 import { planOverlay } from '../../../src/articles/precomputed-lighting/portals-plan.js'
+import { SETTLE, upscaled } from '../../../src/articles/upscaled.js'
 
 const MODEL = new URL('ship.rooms', import.meta.url)
 const PLAN = new URL('ship.json', import.meta.url)
@@ -189,12 +190,12 @@ export default async function ({ canvas, stage }) {
 
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 80)
   camera.rotation.order = 'YXZ'
-  const picture = pass(scene, camera, { samples: 4 })
+  const picture = upscaled(scene, camera)
   const unsqueezed = Fn(([squeezed]) => {
     const c = squeezed.rgb.toVar()
     return vec4(c.div(c.r.max(c.g).max(c.b).oneMinus().max(0.01)), 1)
   })
-  const image = unsqueezed(picture)
+  const image = unsqueezed(picture.color)
   const pipeline = new THREE.RenderPipeline(renderer)
   const exposure = uniform(1)
   const white = uniform(new THREE.Vector3(1, 1, 1))
@@ -219,9 +220,9 @@ export default async function ({ canvas, stage }) {
   const back = new THREE.CanvasTarget(overhead)
   const topCamera = new THREE.PerspectiveCamera(ABOVE.fov, 1, 1, 100)
   topCamera.up.set(0, 0, -1)
-  const topPicture = pass(scene, topCamera, { samples: 4 })
+  const topPicture = upscaled(scene, topCamera)
   const topPipeline = new THREE.RenderPipeline(renderer)
-  topPipeline.outputNode = developed(unsqueezed(topPicture).rgb)
+  topPipeline.outputNode = developed(unsqueezed(topPicture.color).rgb)
   topPipeline.outputColorTransform = false
   function drawAbove(draw) {
     const { density } = scene.fog
@@ -372,9 +373,10 @@ export default async function ({ canvas, stage }) {
   for (const { mesh } of parts) mesh.frustumCulled = true
   adapt(1)
   let frames = 0
-  let stale = true
+  let stale = SETTLE // frames the view from above still has to draw
 
   return {
+    settle: SETTLE,
     resize(width, height, pixelRatio) {
       const narrow = width < 560
       // Side by side, or one above the other on a narrow stage
@@ -388,16 +390,14 @@ export default async function ({ canvas, stage }) {
       fit(plan.canvas, top)
       Object.assign(drawnLabel.style, { left: `${top.left + 12}px`, top: `${top.top + 12}px` })
 
-      renderer.setPixelRatio(pixelRatio)
-      renderer.setSize(view.width, view.height, false)
+      picture.resize(renderer, view.width, view.height, pixelRatio)
       camera.fov = narrow ? 62 : 70
       camera.aspect = view.width / view.height
       camera.updateProjectionMatrix()
 
       // The renderer notices a new size only on the canvas it draws to
       renderer.setCanvasTarget(back)
-      renderer.setPixelRatio(pixelRatio)
-      renderer.setSize(top.width, top.height, false)
+      topPicture.resize(renderer, top.width, top.height, pixelRatio)
       renderer.setCanvasTarget(front)
       const scale = plan.resize(top.width, top.height, pixelRatio)
       const [x0, z0, x1, z1] = layout.bounds
@@ -407,7 +407,7 @@ export default async function ({ canvas, stage }) {
       Object.assign(topCamera, { aspect: top.width / top.height, near: altitude - ABOVE.cut, far: altitude + 6 })
       topCamera.updateProjectionMatrix()
       topCamera.updateMatrixWorld()
-      stale = true
+      stale = SETTLE
     },
     frame(time, delta) {
       if (!touched && delta) eye.yaw = START.yaw + (SWAY * (1 - Math.cos(time * 0.25))) / 2
@@ -421,11 +421,11 @@ export default async function ({ canvas, stage }) {
       // The view from above changes only with what's drawn
       for (const part of parts) {
         const shows = part.framed && (part.seen || !params.culling)
-        stale ||= shows !== part.above
+        if (shows !== part.above) stale = SETTLE
         part.above = part.mesh.visible = shows
       }
       if (stale) drawAbove(() => topPipeline.render())
-      stale = false
+      stale = Math.max(0, stale - 1)
 
       plan.draw({ eye, sight: culling.cameraSight(camera, eye), seen: params.culling ? seen : null, drawn })
       readout(table(counts, ms))

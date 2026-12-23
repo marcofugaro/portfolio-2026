@@ -9,7 +9,7 @@ export const DECK = '#0d0f0e'
 export async function createRenderer(canvas, options = {}) {
   const unsupported = new Error('it needs a browser with WebGPU, such as a recent Chrome, Edge or Safari')
   if (!navigator.gpu) throw unsupported
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, ...options })
+  const renderer = new THREE.WebGPURenderer({ canvas, ...options })
   await renderer.init()
   if (!renderer.backend.isWebGPUBackend) throw unsupported
   return renderer
