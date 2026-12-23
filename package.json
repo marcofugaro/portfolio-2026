@@ -16,7 +16,7 @@
     "marked": "18.3.0",
     "puppeteer": "25.18.1",
     "serve": "14.2.8",
-    "three": "0.187.0",
+    "three": "0.188.0",
     "three-mesh-bvh": "0.9.18"
   }
 }

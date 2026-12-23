@@ -36,7 +36,7 @@ it runs wider than the text.
 ```
 
 - A video's poster is the image with the same name: `sofa.mp4` → `sofa.webp` (or `.jpg`, `.png`, `.avif`).
-  Project videos play muted and looped; article videos get controls.
+  Videos play muted and looped while on screen, without controls.
 - Videos: H.264 `.mp4`, 1280 wide. Images: `.webp` or `.jpg`, 1600 wide.
 - Link previews use `og.jpg` or `og.png` in the folder, else a `.jpg`/`.png` cover, else `public/og.png`, at
   1200 × 630. `npm run og -- <folder> --focus=30%` remakes one and moves the cover's crop.

@@ -30,6 +30,7 @@ cpSync(pub, out, { recursive: true, dereference: true, filter: (src) => !basenam
 const css = minifyCss(readFileSync(join(root, 'src/styles.css'), 'utf8'))
 const js = minifyJs(readFileSync(join(root, 'src/main.js'), 'utf8'))
 const demoJs = minifyJs(readFileSync(join(root, 'src/demos.js'), 'utf8'))
+const videoJs = minifyJs(readFileSync(join(root, 'src/videos.js'), 'utf8'))
 
 // Content: one folder per entry, its index.md plus the files it uses, served next to its URL.
 function load(kind) {
@@ -98,8 +99,8 @@ function posterOf(file) {
 const dims = (size) => (size ? ` width="${size.width}" height="${size.height}"` : '')
 
 // An image, a video or, in articles, a demo; a video's or a demo's poster is the image with its name next to it. In
-// projects, videos play when their project opens, so their posters wait for it too (data-poster). Images and posters
-// are listed in `stills`, and demos' files in `demos`.
+// projects, videos play when their project opens, so their posters wait for it too (data-poster); in articles, once on
+// screen. Images and posters are listed in `stills`, and demos' files in `demos`.
 function media({ project = false, stills = [], demos = null } = {}) {
   let index = 0
   return (url, alt, title, block) => {
@@ -121,7 +122,7 @@ function media({ project = false, stills = [], demos = null } = {}) {
       if (poster) stills.push({ src: poster, size })
       const img = poster ? `<img src="${esc(poster)}" alt=""${dims(size)} loading="lazy" decoding="async">` : ''
       const style = size ? ` style="--ar:${+(size.width / size.height).toFixed(3)}"` : ''
-      return `<figure class="m demo"${style}><div class="demo-stage" data-demo="${esc(url)}"${alt ? ` data-alt="${esc(alt)}"` : ''}>${img}</div>${title ? `<figcaption>${esc(title)}</figcaption>` : ''}</figure>`
+      return `<figure class="m demo"${style}><div class="demo-stage" data-demo="${esc(url)}"${alt ? ` data-alt="${esc(alt)}"` : ''}>${img}</div>${title ? `<figcaption>${renderInline(title)}</figcaption>` : ''}</figure>`
     }
     if (VIDEO.test(path)) {
       const name = file && posterOf(file)
@@ -130,8 +131,7 @@ function media({ project = false, stills = [], demos = null } = {}) {
       if (poster) stills.push({ src: poster, size })
       const type = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[extname(path).slice(1).toLowerCase()]
       const posterAttr = poster ? (project ? ` data-poster="${esc(poster)}"` : ` poster="${esc(poster)}"`) : ''
-      const play = project ? ' muted loop playsinline' : ' controls playsinline'
-      tag = `<video${dims(size)}${play} preload="none"${posterAttr}${alt ? ` aria-label="${esc(alt)}"` : ''}><source src="${esc(url)}"${type ? ` type="${type}"` : ''}></video>`
+      tag = `<video${dims(size)} muted loop playsinline preload="none"${posterAttr}${alt ? ` aria-label="${esc(alt)}"` : ''}><source src="${esc(url)}"${type ? ` type="${type}"` : ''}></video>`
     } else {
       size = file && imageSize(file)
       stills.push({ src: url, size })
@@ -139,7 +139,7 @@ function media({ project = false, stills = [], demos = null } = {}) {
     }
     if (!block) return tag
     const style = project ? ` style="--i:${index++}${size ? `;--ar:${+(size.width / size.height).toFixed(3)}` : ''}"` : ''
-    return `<figure class="m"${style}>${tag}${title ? `<figcaption>${esc(title)}</figcaption>` : ''}</figure>`
+    return `<figure class="m"${style}>${tag}${title ? `<figcaption>${renderInline(title)}</figcaption>` : ''}</figure>`
   }
 }
 
@@ -271,7 +271,7 @@ articles.forEach((a, i) => {
       image: abs(a.cover?.src) || undefined,
       author,
     },
-    js: a.demos ? demoJs : undefined,
+    js: [a.demos && demoJs, a.html.includes('<video') && videoJs].filter(Boolean).join('\n') || undefined,
     body: t.articlePage({ a, newer: articles[i - 1], older: articles[i + 1] }),
   })
 })

@@ -1108,7 +1108,7 @@ export class RectAreaLightShadow {
     {
       const near = reference('near', 'float', this.shadowCamera).setGroup(renderGroup)
       const far = reference('far', 'float', this.shadowCamera).setGroup(renderGroup)
-      const first = textureNode(this.#shadowDepthRT.depthTexture).sample(screenUV).setUpdateMatrix(false).r
+      const first = textureNode(this.#shadowDepthRT.depthTexture).sample(screenUV).r
       const firstLinear = near.mul(far).div(far.sub(first.mul(far.sub(near))))
       this.#shadowPeelMaterial.maskNode = positionView.z.negate().greaterThan(firstLinear.add(PEEL_GAP))
     }
@@ -3002,19 +3002,19 @@ export class RectAreaLightShadow {
     const none = float(EMPTY_DEPTH)
     return (texel) => {
       const spans = vec4(none, none.negate(), none, none.negate()).toVar()
-      const front = depthNode.load(texel).setUpdateMatrix(false).r.toVar()
+      const front = depthNode.load(texel).r.toVar()
       // A cleared texel holds no caster, in either layer: its other layers go unread.
       If(front.lessThan(1), () => {
         const back = behind(front, rayBias).toVar()
         let peel = null
         let peelThere = null
         if (peelNode !== null) {
-          peel = peelNode.load(texel).setUpdateMatrix(false).r.toVar()
+          peel = peelNode.load(texel).r.toVar()
           peelThere = peel.lessThan(1)
         }
         if (backNode !== null) {
           // A back face past the second layer's front belongs to another caster.
-          const backFace = backNode.load(texel).setUpdateMatrix(false).r
+          const backFace = backNode.load(texel).r
           let own = backFace.lessThan(1).and(backFace.greaterThanEqual(front))
           if (peel !== null) own = own.and(peelThere.not().or(backFace.lessThanEqual(peel)))
           back.assign(own.select(max(backFace, behind(front, minThickness)), back))
@@ -3272,8 +3272,8 @@ export class RectAreaLightShadow {
               return raw.lessThan(1).and(abs(stored.sub(depth)).lessThan(tolerance))
             }
             const texelCoord = ivec2(at)
-            let held = matches(selfFrontNode.load(texelCoord).setUpdateMatrix(false).r)
-            if (selfPeelNode !== null) held = held.or(matches(selfPeelNode.load(texelCoord).setUpdateMatrix(false).r))
+            let held = matches(selfFrontNode.load(texelCoord).r)
+            if (selfPeelNode !== null) held = held.or(matches(selfPeelNode.load(texelCoord).r))
             return held
           }
           const ownDepth = planeAt(mapAt).toVar()
@@ -3528,8 +3528,8 @@ export class RectAreaLightShadow {
         const samples = float(lightSamples).toVar()
         const maxExtra = motionLightSamples - lightSamples
         if (dynamic !== null && maxExtra > 0) {
-          const lastUV = motionNode === null ? uvNode : uvNode.sub(motionNode.sample(uvNode).setUpdateMatrix(false).xy)
-          const kept = lastHistoryNode.sample(lastUV).setUpdateMatrix(false).b.max(1)
+          const lastUV = motionNode === null ? uvNode : uvNode.sub(motionNode.sample(uvNode).xy)
+          const kept = lastHistoryNode.sample(lastUV).b.max(1)
           const forKept = float(motionLightSamples).div(kept).ceil().sub(lightSamples).clamp(0, maxExtra)
           const extra = dynamic.greaterThan(0.5).select(float(maxExtra), forKept).toVar()
           If(extra.greaterThan(0.5), () => {
@@ -3678,12 +3678,9 @@ export class RectAreaLightShadow {
     material.fragmentNode = Fn(() => {
       // A factor texel: its visibility f and linear depth z, and with dynamic history its signed depth g, whose sign
       // flags it, and R as written, which on a flagged texel also holds its rank (RANK_STRIDE, decoded below).
-      // Without the uv matrix three gives a texture node sampled at a uv of its own: identity here, it costs each tap
-      // multiply-adds and a uniform.
       const tapAt = (dx, dy) => {
         const tap = factorNode
           .sample(dx === 0 && dy === 0 ? uvNode : uvNode.add(vec2(dx, dy).mul(texel)))
-          .setUpdateMatrix(false)
           .toVar()
         if (!dynamic) return { dx, dy, f: tap.r, z: tap.g }
         return { dx, dy, f: tap.r.toVar(), z: abs(tap.g), g: tap.g, r: tap.r }
@@ -3775,7 +3772,7 @@ export class RectAreaLightShadow {
       let receiverSpeed = null
       if (motionVectors) {
         // The prepass texel the factor pass read its depth from: its motion, previous depth and displacement.
-        const motion = textureNode(prepassRT.texture).sample(uvNode).setUpdateMatrix(false).toVar()
+        const motion = textureNode(prepassRT.texture).sample(uvNode).toVar()
         prevUV = uvNode.sub(motion.xy).toVar()
         expectedPrev = motion.z.toVar()
         receiverSpeed = motion.w
