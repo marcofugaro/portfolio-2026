@@ -30,10 +30,10 @@ const SAND = '#c3b6a6'
 const POWER = 70 // the light's brightness × area, so every size of light lights the bunny alike
 export const TARGET = [-0.09, 0.6, -0.25] // what the camera looks at
 
-export async function createRenderer(canvas) {
+export async function createRenderer(canvas, options = {}) {
   const unsupported = new Error('it needs a browser with WebGPU, such as a recent Chrome, Edge or Safari')
   if (!navigator.gpu) throw unsupported
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
+  const renderer = new THREE.WebGPURenderer({ canvas, ...options })
   renderer.toneMapping = THREE.AgXToneMapping
   await renderer.init()
   if (!renderer.backend.isWebGPUBackend) throw unsupported

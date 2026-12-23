@@ -3,11 +3,15 @@ import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { follow, panel, tilt } from '../../../src/articles/soft-shadows/common.js'
 import { TARGET, createCamera, createRenderer, createStudio } from '../../../src/articles/soft-shadows/studio.js'
+import { SETTLE, upscaled } from '../../../src/articles/upscaled.js'
 
 export default async function ({ canvas, stage }) {
   const renderer = await createRenderer(canvas)
   const camera = createCamera()
   const studio = await createStudio(renderer, stage)
+  const picture = upscaled(studio.scene, camera)
+  const pipeline = new THREE.RenderPipeline(renderer)
+  pipeline.outputNode = picture.color
   // A finger moves the light, so only a mouse or pen looks around; this has to hear the press before the controls do
   let controls
   canvas.addEventListener('pointerdown', (e) => (controls.enabled = e.pointerType !== 'touch'), true)
@@ -50,12 +54,13 @@ export default async function ({ canvas, stage }) {
 
   camera.userData.fit(16, 9)
   await studio.shadow.compileAsync(renderer, studio.scene, camera)
-  await renderer.compileAsync(studio.scene, camera)
+  await picture.compileAsync(renderer)
 
   return {
+    settle: SETTLE,
     resize(width, height, pixelRatio) {
-      renderer.setPixelRatio(pixelRatio)
-      renderer.setSize(width, height, false)
+      picture.resize(renderer, width, height, pixelRatio)
+      studio.shadow.resolutionScale = 0.5 / pixelRatio // half of the scene's own pixels
       camera.userData.fit(width, height)
     },
     frame(time, delta) {
@@ -67,7 +72,7 @@ export default async function ({ canvas, stage }) {
       }
       controls.update()
       studio.update(renderer, camera, !delta)
-      renderer.render(studio.scene, camera)
+      pipeline.render()
     },
   }
 }

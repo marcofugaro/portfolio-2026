@@ -9,7 +9,8 @@ const LEFT = {
 }
 
 export default async function ({ canvas, stage }) {
-  const renderer = await createRenderer(canvas)
+  // No TAAU, which would average away the noise this shows
+  const renderer = await createRenderer(canvas, { antialias: true })
   const camera = createCamera()
   const studios = [await createStudio(renderer, stage), await createStudio(renderer, stage)]
   const [left] = studios
