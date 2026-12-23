@@ -138,7 +138,7 @@ Its history doubles as a denoiser. The reflections and the ray-marched light sha
 
 ### 6. Bloom and lens flare
 
-More than half of the frame's passes are here, 38 of them, but they're small, from 854×480 down to a few pixels. Bloom takes 14. The anamorphic flare takes 24. It squeezes the highlights sideways until they're 7 pixels wide and stretches them back into streaks, then draws the lens ghosts as sprites.
+Of the frame's 42 passes, 16 are here, but they're small, from 854×480 down to a few pixels. Bloom takes 14. The anamorphic flare takes two. A compute pass squeezes each row of the highlights until it's 7 pixels wide and stretches it back into streaks, all in workgroup memory, so the steps in between never touch a texture. It also finds the lights bright enough for lens ghosts, and a render pass draws those as sprites.
 
 ![Bloom around the sparks, horizontal flare streaks, and a chain of lens ghosts](frame-glow.webp "Bloom, the flare's streaks and the lens ghosts, all brightened.")
 
