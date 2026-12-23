@@ -31,7 +31,7 @@ const css = minifyCss(readFileSync(join(root, 'src/styles.css'), 'utf8'))
 const js = minifyJs(readFileSync(join(root, 'src/main.js'), 'utf8'))
 const demoJs = minifyJs(readFileSync(join(root, 'src/demos.js'), 'utf8'))
 const videoJs = minifyJs(readFileSync(join(root, 'src/videos.js'), 'utf8'))
-const enlargeJs = minifyJs(readFileSync(join(root, 'src/enlarge.js'), 'utf8'))
+const zoomCss = minifyCss(readFileSync(join(root, 'node_modules/photoswipe/dist/photoswipe.css'), 'utf8'))
 
 // Content: one folder per entry, its index.md plus the files it uses, served next to its URL.
 function load(kind) {
@@ -144,7 +144,10 @@ function media({ project = false, stills = [], demos = null } = {}) {
       size = file && imageSize(file)
       stills.push({ src: url, size })
       tag = `<img src="${esc(url)}" alt="${esc(alt)}"${dims(size)} loading="lazy" decoding="async">`
-      if (large) tag = `<a class="enlarge" href="${esc(large)}" aria-haspopup="dialog">${tag}</a>`
+      // In an article a click zooms it, or the larger one it links to
+      const zoomed = large ?? url
+      const full = block && !project && fileOf(zoomed) && imageSize(fileOf(zoomed))
+      if (full) tag = `<a class="enlarge" href="${esc(zoomed)}" data-pswp-width="${full.width}" data-pswp-height="${full.height}">${tag}</a>`
     }
     if (!block) return tag
     const style = project ? ` style="--i:${index++}${size ? `;--ar:${+(size.width / size.height).toFixed(3)}` : ''}"` : ''
@@ -210,6 +213,21 @@ if (demos.size) {
       problems.push(`demo: ${m.location ? `${relative(root, m.location.file)}:${m.location.line}: ` : ''}${m.text ?? m.message}`)
     }
   }
+}
+
+// The script that zooms articles' pictures
+const zooms = (a) => a.html.includes('class="enlarge"')
+if (articles.some(zooms)) {
+  await bundle({
+    entryPoints: [join(root, 'src/enlarge.js')],
+    outdir: out,
+    bundle: true,
+    splitting: true,
+    format: 'esm',
+    minify: true,
+    chunkNames: 'enlarge/[name]-[hash]',
+    logLevel: 'error',
+  })
 }
 
 // Ids the templates use; all projects share a page, so their heading ids are kept apart too.
@@ -285,6 +303,7 @@ articles.forEach((a, i) => {
   page(a.url, {
     title: a.title,
     description: a.description || site.description,
+    css: zooms(a) ? zoomCss + css : css,
     type: 'article',
     image: shareImage(a),
     published: a.date,
@@ -298,7 +317,7 @@ articles.forEach((a, i) => {
       image: abs(a.cover?.src) || undefined,
       author,
     },
-    js: [a.demos && demoJs, a.html.includes('<video') && videoJs, a.html.includes('class="enlarge"') && enlargeJs].filter(Boolean).join('\n') || undefined,
+    js: [a.demos && demoJs, a.html.includes('<video') && videoJs, zooms(a) && "import('/enlarge.js')"].filter(Boolean).join('\n') || undefined,
     body: t.articlePage({ a, newer: articles[i - 1], older: articles[i + 1] }),
   })
 })

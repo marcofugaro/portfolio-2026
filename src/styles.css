@@ -389,28 +389,8 @@ main { flex: 1; }
 .article .prose > .m { margin-block: 2.5em; margin-inline: calc((100% - min(64rem, 100cqi)) / 2); }
 .article .prose > .m > :is(img, video), .article .prose .enlarge > img { max-height: 85svh; object-fit: contain; background: none; }
 .enlarge { cursor: zoom-in; }
-/* The larger picture over the page. It fits the window, and a tall window swipes sideways across it instead. */
-.enlarged {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: var(--ink);
-  overflow: auto;
-  overscroll-behavior: contain;
-  cursor: zoom-out;
-  transition: opacity .25s;
-}
-.enlarged[open] { display: grid; }
-@starting-style { .enlarged[open] { opacity: 0; } }
-:root:has(.enlarged[open]) { overflow: hidden; }
-.enlarged img { --fit: min(100vw, 100svh * var(--ar)); display: block; width: var(--fit); max-width: none; aspect-ratio: var(--ar); margin: auto; background-size: 100% 100%; }
-@media (orientation: portrait) { .enlarged img { width: max(var(--fit), 60svh * var(--ar)); } }
+/* PhotoSwipe, in the site's colours */
+.pswp { --pswp-bg: var(--ink); --pswp-placeholder-bg: var(--ink); --pswp-icon-color: var(--yellow); --pswp-icon-color-secondary: var(--ink); --pswp-icon-stroke-color: var(--ink); }
 .article-head { padding-block: clamp(2.5rem, 8vw, 6rem) clamp(2rem, 5vw, 3.5rem); }
 .back { font-size: var(--small); }
 .article-head h1 {
