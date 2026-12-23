@@ -1,4 +1,5 @@
 // Builds the site into dist/: `node scripts/build.js [--dev] [--drafts] [--quiet]`.
+import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { gzipSync } from 'node:zlib'
@@ -215,8 +216,10 @@ if (demos.size) {
   }
 }
 
-// The script that zooms articles' pictures
+// The script that zooms articles' pictures. Its URL changes with its content, so no page runs an older one from the
+// browser's cache.
 const zooms = (a) => a.html.includes('class="enlarge"')
+let zoomJs
 if (articles.some(zooms)) {
   await bundle({
     entryPoints: [join(root, 'src/enlarge.js')],
@@ -228,6 +231,8 @@ if (articles.some(zooms)) {
     chunkNames: 'enlarge/[name]-[hash]',
     logLevel: 'error',
   })
+  const version = createHash('sha256').update(readFileSync(join(out, 'enlarge.js'))).digest('hex').slice(0, 8)
+  zoomJs = `import('/enlarge.js?v=${version}')`
 }
 
 // Ids the templates use; all projects share a page, so their heading ids are kept apart too.
@@ -317,7 +322,7 @@ articles.forEach((a, i) => {
       image: abs(a.cover?.src) || undefined,
       author,
     },
-    js: [a.demos && demoJs, a.html.includes('<video') && videoJs, zooms(a) && "import('/enlarge.js')"].filter(Boolean).join('\n') || undefined,
+    js: [a.demos && demoJs, a.html.includes('<video') && videoJs, zooms(a) && zoomJs].filter(Boolean).join('\n') || undefined,
     body: t.articlePage({ a, newer: articles[i - 1], older: articles[i + 1] }),
   })
 })
