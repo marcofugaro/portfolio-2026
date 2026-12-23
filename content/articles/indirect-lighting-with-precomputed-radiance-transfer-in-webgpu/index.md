@@ -3,7 +3,6 @@ title: Indirect lighting with Precomputed Radiance Transfer in WebGPU
 date: 2026-12-22
 description: How a WebGPU shooter in three.js gets indirect light that follows moving lights, by baking how light travels between surfaces instead of the light itself, and a breakdown of the GPU frame.
 cover: cover.webp
-draft: true
 ---
 
 Sunlight comes through a ship's window, lands on an orange rug, and the whole room turns a little orange. That's **indirect light**, the light that reaches a surface after bouncing off another one. It's most of what makes an interior look real. Without it, a `DirectionalLight` lights only what it hits, and everything else stays black.
@@ -161,5 +160,3 @@ All of this runs in [Alien Breach](https://alien-breach.vercel.app/). It needs W
 - Martin and Einarsson, [_A Real-Time Radiosity Architecture for Video Games_](https://www.advances.realtimerendering.com/s2010/) (2010), Enlighten in Frostbite.
 - Jimenez, Wu, Pesce and Jarabo, [_Practical Realtime Strategies for Accurate Indirect Occlusion_](https://research.activision.com/publications/archives/atvi-tr-16-01practical-realtime-strategies-for-accurate-indirect-occlusion) (2016), GTAO, the basis of XeGTAO.
 - Karis, Stubbe and Wihlidal, [_A Deep Dive into Nanite Virtualized Geometry_](https://www.advances.realtimerendering.com/s2021/Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf) (2021).
-
-<!-- Link the public libraries once decided. -->
