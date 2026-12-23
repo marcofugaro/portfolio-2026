@@ -298,7 +298,6 @@ export default async function ({ canvas, stage }) {
   return {
     resize(width, height, ratio) {
       size = { width, height, ratio }
-      stage.style.aspectRatio = width < 560 ? '1' : ''
       canvas.width = Math.round(width * ratio)
       canvas.height = Math.round(height * ratio)
     },

@@ -137,7 +137,6 @@ export default async function ({ canvas, stage }) {
 
   function size(width, height, pixelRatio) {
     const narrow = width < 560
-    stage.style.aspectRatio = narrow ? '4 / 5' : ''
     renderer.setPixelRatio(pixelRatio)
     renderer.setSize(width, height, false)
     camera.aspect = width / height

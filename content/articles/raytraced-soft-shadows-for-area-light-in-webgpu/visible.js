@@ -137,7 +137,6 @@ export default async function ({ canvas, stage }) {
     resize(width, height, pixelRatio) {
       size = { width, height }
       const narrow = width < 560
-      stage.style.aspectRatio = narrow ? '4 / 5' : ''
       renderer.setPixelRatio(pixelRatio)
       renderer.setSize(width, height, false)
       // Top right, in the light's own shape

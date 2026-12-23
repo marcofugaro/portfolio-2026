@@ -377,7 +377,6 @@ export default async function ({ canvas, stage }) {
   return {
     resize(width, height, pixelRatio) {
       const narrow = width < 560
-      stage.style.aspectRatio = narrow ? '4 / 7' : ''
       // Side by side, or one above the other on a narrow stage
       const view = narrow ? { left: 0, top: 0, width, height: Math.round(0.45 * height) } : { left: 0, top: 0, width: Math.round(width / 2), height }
       const top = narrow ? { left: 0, top: view.height, width, height: height - view.height } : { left: view.width, top: 0, width: width - view.width, height }

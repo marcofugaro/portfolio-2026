@@ -138,7 +138,6 @@ export default async function ({ canvas, stage }) {
     resize(width, height, pixelRatio) {
       size = { width, height }
       const narrow = width < 560
-      stage.style.aspectRatio = narrow ? '4 / 5' : ''
       renderer.setPixelRatio(pixelRatio)
       renderer.setSize(width, height, false)
       // On a narrow screen, seen from further round, so the light stands over the dot

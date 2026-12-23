@@ -85,9 +85,9 @@ function fileOf(url) {
   return existsSync(file) ? file : join(pub, path)
 }
 
-// A video's poster: the image named like it, as the name is on disk.
-function posterOf(file) {
-  const stem = basename(file).replace(/\.[^.]+$/, '')
+// A video's or a demo's poster: the image named like it, as the name is on disk. With '.narrow', a demo's on phones.
+function posterOf(file, suffix = '') {
+  const stem = basename(file).replace(/\.[^.]+$/, suffix)
   const names = existsSync(dirname(file)) ? readdirSync(dirname(file)) : []
   for (const ext of POSTER_EXT) {
     const name = names.find((n) => n.startsWith(stem) && n.slice(stem.length).toLowerCase() === ext)
@@ -120,8 +120,15 @@ function media({ project = false, stills = [], demos = null } = {}) {
       const poster = name ? path.replace(/[^/]*$/, encodeURIComponent(name)) : null
       size = name ? imageSize(join(dirname(file), name)) : null
       if (poster) stills.push({ src: poster, size })
-      const img = poster ? `<img src="${esc(poster)}" alt=""${dims(size)} loading="lazy" decoding="async">` : ''
-      const style = size ? ` style="--ar:${+(size.width / size.height).toFixed(3)}"` : ''
+      let img = poster ? `<img src="${esc(poster)}" alt=""${dims(size)} loading="lazy" decoding="async">` : ''
+      let style = size ? ` style="--ar:${+(size.width / size.height).toFixed(3)}"` : ''
+      const narrow = poster && posterOf(file, '.narrow')
+      if (narrow) {
+        // A 608px screen is where a demo gets narrower than the 560px of the styles' --ar-narrow
+        const { width, height } = imageSize(join(dirname(file), narrow))
+        img = `<picture><source media="(max-width: 608px)" srcset="${esc(path.replace(/[^/]*$/, encodeURIComponent(narrow)))}">${img}</picture>`
+        style = style.replace(/"$/, `;--ar-narrow:${+(width / height).toFixed(3)}"`)
+      }
       return `<figure class="m demo"${style}><div class="demo-stage" data-demo="${esc(url)}"${alt ? ` data-alt="${esc(alt)}"` : ''}>${img}</div>${title ? `<figcaption>${renderInline(title)}</figcaption>` : ''}</figure>`
     }
     if (VIDEO.test(path)) {
@@ -286,7 +293,7 @@ writeFileSync(join(out, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${site
 const files = new Set(readdirSync(out, { recursive: true }).map((f) => `/${f.split(sep).join('/')}`))
 const broken = new Map()
 for (const p of pages) {
-  for (const [, url] of p.html.matchAll(/\s(?:href|src|poster|data-poster|data-demo)="(\/(?!\/)[^"?#]*)/g)) {
+  for (const [, url] of p.html.matchAll(/\s(?:href|src|srcset|poster|data-poster|data-demo)="(\/(?!\/)[^"?#]*)/g)) {
     let path
     try {
       path = decodeURIComponent(url.replace(/&(amp|#39);/g, (e) => (e === '&amp;' ? '&' : "'")))

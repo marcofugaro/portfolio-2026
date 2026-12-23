@@ -87,6 +87,7 @@ export default async function ({ canvas }) {
 - It loads its files with `new URL('model.glb', import.meta.url)`.
 - Orbit controls need `enableZoom = false`, so the wheel scrolls the page.
 - An image named like the demo (`demo.js` → `demo.webp`) shows until it starts and sets its shape; the default is 16:9.
+  With a `demo.narrow.webp` too, that one does while the demo is narrower than 560 px.
 
 A demo loads near the viewport once the page transition ends, draws only while on screen, and stands still with
 reduced motion except while dragged.
